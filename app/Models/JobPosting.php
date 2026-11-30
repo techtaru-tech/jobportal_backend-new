@@ -175,7 +175,9 @@ class JobPosting extends Model
      */
     public function scopeAtHiringStage(Builder $query, string $stage): Builder
     {
-        $verified = fn (Builder $q) => $q->whereNull('organisation_id')
+        // No company record (none linked, or it was deleted) reads as
+        // verified, as in hiringStage().
+        $verified = fn (Builder $q) => $q->whereDoesntHave('organisationRecord')
             ->orWhereHas('organisationRecord', fn (Builder $o) => $o->where('verified', true));
         $documentSubmitted = fn (Builder $q) => $q->whereHas(
             'organisationRecord',

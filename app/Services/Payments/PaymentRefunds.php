@@ -40,6 +40,27 @@ class PaymentRefunds
         return $order->refresh();
     }
 
+    /**
+     * Admin → Payments → Refund: sends the money back through the gateway
+     * (the full amount this order was paid — what the buyer paid then, not
+     * the plan's price today), then takes back what it bought.
+     */
+    public function refundNow(PaymentOrder $order, string $reason, ?RazorpayGateway $razorpay = null): PaymentOrder
+    {
+        if ($order->status !== PaymentStatus::Paid) {
+            abort(422, 'Only a paid order can be refunded.');
+        }
+
+        if ($order->gateway === 'razorpay') {
+            $refundId = ($razorpay ?? app(RazorpayGateway::class))->refund($order);
+            $order->forceFill(['meta' => array_merge($order->meta ?? [], ['refund_id' => $refundId])])->save();
+        }
+
+        $this->refund($order, $reason);
+
+        return $order->refresh();
+    }
+
     public function refund(PaymentOrder $order, string $reason): void
     {
         if ($order->status !== PaymentStatus::Paid) {
@@ -50,6 +71,10 @@ class PaymentRefunds
             $order->fill([
                 'status' => PaymentStatus::Refunded,
                 'failure_reason' => $reason,
+                'meta' => array_merge($order->meta ?? [], [
+                    'refunded_paise' => (int) $order->amount_paise,
+                    'refunded_at' => now()->toIso8601String(),
+                ]),
             ])->save();
 
             // Job posts the order paid for (a pack, or the employer plan

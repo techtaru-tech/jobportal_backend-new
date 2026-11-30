@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers\Api\Admin;
 
+use App\Services\Payments\PaymentService;
+use App\Enums\PaymentStatus;
+use App\Models\PaymentOrder;
 use App\Enums\JobPostingStatus;
 use App\Enums\NotificationAudience;
 use App\Http\Controllers\Api\ApiController;
@@ -58,9 +61,21 @@ class SubscriptionController extends ApiController
 
         $paginator = $query->latest()->paginate($this->perPage($request));
 
+        // Every plan payment of the accounts on this page, newest first —
+        // one query, grouped per account and side.
+        $orders = PaymentOrder::query()
+            ->whereIn('user_id', $paginator->getCollection()->pluck('user_id')->unique())
+            ->whereIn('status', [PaymentStatus::Paid, PaymentStatus::Refunded])
+            ->latest('paid_at')->latest('id')
+            ->get()
+            ->filter(fn (PaymentOrder $o) => PaymentService::oneOffById((string) $o->plan_id) === null)
+            ->groupBy(fn (PaymentOrder $o) => $o->user_id.'|'.$o->audience->value);
+
         $paginator->setCollection(
-            $paginator->getCollection()->map(function (Subscription $sub) {
+            $paginator->getCollection()->map(function (Subscription $sub) use ($orders) {
                 $plan = $sub->plan();
+                $history = $orders->get($sub->user_id.'|'.$sub->audience->value, collect());
+                $last = $history->first();
 
                 return [
                     'user' => [
@@ -71,6 +86,11 @@ class SubscriptionController extends ApiController
                     'plan_id' => $sub->plan_id,
                     'plan_name' => $plan['name'] ?? $sub->plan_id,
                     'price_label' => $plan['price_label'] ?? null,
+                    // What this account actually paid for its latest plan —
+                    // not today's price.
+                    'paid_label' => $last?->amountLabel(),
+                    'paid_status' => $last?->status->value,
+                    'history' => $history->map(fn (PaymentOrder $o) => $o->toApi())->values(),
                     'is_free' => (bool) ($plan['is_free'] ?? false),
                     'started_at' => $sub->started_at?->toIso8601String(),
                     // Null means never expires, which is how free plans are

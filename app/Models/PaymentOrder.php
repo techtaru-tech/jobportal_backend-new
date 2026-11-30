@@ -54,9 +54,30 @@ class PaymentOrder extends Model
         return Subscription::planById($this->audience, $this->plan_id);
     }
 
+    /**
+     * The plan as it was when this order was opened — name, length and price
+     * are admin settings and change over time; the order keeps what was sold.
+     *
+     * @param  array<string, mixed>  $plan
+     * @return array<string, mixed>
+     */
+    public static function snapshot(array $plan): array
+    {
+        return array_filter([
+            'plan_name' => $plan['name'] ?? null,
+            'plan_days' => isset($plan['days']) ? (int) $plan['days'] : null,
+        ], fn ($v) => $v !== null && $v !== '');
+    }
+
     /** What the order buys, as the receipt and the admin list show it. */
     public function planName(): string
     {
+        // The name it was sold under, if recorded; today's name otherwise.
+        $sold = trim((string) ($this->meta['plan_name'] ?? ''));
+        if ($sold !== '') {
+            return $sold;
+        }
+
         if ($this->plan_id === PaymentService::JOB_PLAN) {
             $meta = $this->meta ?? [];
 
@@ -104,6 +125,14 @@ class PaymentOrder extends Model
             'failure_reason' => $this->failure_reason,
             'paid_at' => $this->paid_at?->toIso8601String(),
             'created_at' => $this->created_at?->toIso8601String(),
+            // The plan period this payment bought (null for one-offs, and
+            // for orders paid before periods were recorded).
+            'plan_days' => isset($this->meta['plan_days']) ? (int) $this->meta['plan_days'] : null,
+            'period_start' => $this->meta['period_start'] ?? null,
+            'period_end' => $this->meta['period_end'] ?? null,
+            'refund_id' => $this->meta['refund_id'] ?? null,
+            'refunded_at' => $this->meta['refunded_at'] ?? null,
+            'refundable' => $this->status === PaymentStatus::Paid,
         ];
     }
 }

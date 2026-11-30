@@ -302,6 +302,7 @@ Route::prefix('v1')->group(function () {
 
                 Route::put('plans', [Admin\PlanController::class, 'update']);
                 Route::post('payments/settings/test', [Admin\PaymentController::class, 'testConnection']);
+                Route::post('payments/{order}/refund', [Admin\PaymentController::class, 'refund'])->whereNumber('order');
 
                 Route::patch('applications/{reference}/status', [Admin\ApplicationController::class, 'updateStatus']);
 

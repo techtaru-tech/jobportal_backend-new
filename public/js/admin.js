@@ -263,7 +263,8 @@
       orgUnverifyReason: '',
 
       plans: { data: null },
-      subs: { audience: '', state: '', data: [], meta: null, busy: false, error: false },
+      subs: { audience: '', state: '', data: [], meta: null, busy: false, error: false, open: null },
+      refunding: null,
 
       // Payments: the gateway is managed here (keys, on/off), and every order.
       payments: { q: '', status: '', gateway: '', data: [], meta: null, summary: null, busy: false, error: false },
@@ -905,17 +906,21 @@
       },
 
       // ── jobs ────────────────────────────────────────────────────────
-      loadJobs(page = 1) {
-        this.loadJobStages()
-        return this.loadList(this.jobs, '/admin/jobs', {
+      // The list's filters, minus the stage — the stage chips count within them.
+      jobFilters() {
+        return {
           query: this.jobs.q,
           status: this.jobs.status,
-          stage: this.jobs.stage,
           zero_applicants: this.jobs.zero,
           unverified_employer: this.jobs.unverified,
           missing_coordinates: this.jobs.missingCoords,
           organisation: this.jobs.org,
-        }, page)
+        }
+      },
+
+      loadJobs(page = 1) {
+        this.loadJobStages()
+        return this.loadList(this.jobs, '/admin/jobs', { ...this.jobFilters(), stage: this.jobs.stage }, page)
       },
 
       /** All of one company's jobs, from its page. */
@@ -935,7 +940,12 @@
 
       /** Payment × business document — the client's posting statuses. */
       loadJobStages() {
-        this.api('/admin/jobs/stages')
+        const search = new URLSearchParams()
+        Object.entries(this.jobFilters()).forEach(([k, v]) => {
+          if (v === '' || v === false || v === null || v === undefined) return
+          search.set(k, v === true ? '1' : v)
+        })
+        this.api('/admin/jobs/stages?' + search.toString())
           .then((res) => { this.jobStages = res.data.stages || [] })
           .catch(() => {})
       },
@@ -1189,6 +1199,28 @@
       loadSubs(page = 1) {
         return this.loadList(this.subs, '/admin/subscriptions',
           { audience: this.subs.audience, state: this.subs.state }, page)
+          .then(() => {
+            // Keep an open history panel in step with the reloaded row.
+            const o = this.subs.open
+            if (o) this.subs.open = this.subs.data.find((r) => r.user.id === o.user.id && r.audience === o.audience) || null
+          })
+      },
+
+      // Refunds the whole amount the order was paid — the price then, not
+      // today's. The plan it bought ends now.
+      refundOrder(order) {
+        if (this.refunding) return
+        if (!confirm(`Refund ${order.amount_label} for order #${order.id} (${order.plan_name})?\n\nThe money goes back to the payer and the plan this payment bought ends now.`)) return
+        const reason = prompt('Reason (optional)', '') || ''
+        this.refunding = order.id
+        this.api(`/admin/payments/${order.id}/refund`, { method: 'POST', body: { reason } })
+          .then((res) => {
+            this.showToast(res.message || 'Refunded.')
+            if (this.view === 'payments') this.loadPayments(this.payments.meta?.current_page || 1)
+            if (this.view === 'subscriptions') this.loadSubs(this.subs.meta?.current_page || 1)
+          })
+          .catch((e) => this.showToast(e.message, true))
+          .finally(() => { this.refunding = null })
       },
 
       // ── payments ────────────────────────────────────────────────────

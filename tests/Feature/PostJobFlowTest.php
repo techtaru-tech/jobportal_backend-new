@@ -399,6 +399,24 @@ class PostJobFlowTest extends TestCase
             ->assertJsonPath('data.0.plan', 'Monthly · District');
     }
 
+    public function test_stage_counts_follow_the_list_filters(): void
+    {
+        [, $org] = $this->recruiterWithOrg();
+        $this->saveDraft($org, ['title' => 'Nurse']);
+        $this->saveDraft($org, ['title' => 'Driver']);
+        JobPosting::where('title', 'Driver')->update(['latitude' => 26.9, 'longitude' => 75.8]);
+
+        $this->actingAsAdmin();
+        $count = fn (string $query) => collect($this->getJson("{$this->api}/admin/jobs/stages?{$query}")
+            ->assertOk()->json('data.stages'))->keyBy('id')['payment_pending']['count'];
+
+        $this->assertSame(2, $count(''));
+        $this->assertSame(1, $count('query=Nurse'));
+        $this->assertSame(JobPosting::whereNull('latitude')->count(), $count('missing_coordinates=1'));
+        $this->getJson("{$this->api}/admin/jobs?stage=payment_pending&missing_coordinates=1")
+            ->assertJsonCount($count('missing_coordinates=1'), 'data');
+    }
+
     public function test_the_admin_edited_price_is_what_is_charged(): void
     {
         [, $org] = $this->recruiterWithOrg();

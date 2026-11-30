@@ -46,6 +46,36 @@ class JobPostingController extends ApiController
             ->with('organisationRecord:id,name,verified,document_path')
             ->withCount('applications');
 
+        $this->applyFilters($query, $request);
+
+        // Payment × business document, in the client's own status wording —
+        // see JobPosting::hiringStage().
+        if (($stage = (string) $request->query('stage', '')) !== ''
+            && array_key_exists($stage, JobPosting::hiringStageLabels())) {
+            $query->atHiringStage($stage);
+        }
+
+        $sort = match ($request->query('sort')) {
+            'oldest' => ['posted_at', 'asc'],
+            'applicants' => ['applications_count', 'desc'],
+            default => ['posted_at', 'desc'],
+        };
+
+        $paginator = $query->orderBy($sort[0], $sort[1])->paginate($this->perPage($request));
+
+        $paginator->setCollection(
+            $paginator->getCollection()->map(fn (JobPosting $job) => $this->row($job)),
+        );
+
+        return ApiResponse::paginated($paginator);
+    }
+
+    /**
+     * Every list filter except the stage — shared with [stages], so the
+     * counts on the stage chips are of the list the admin is looking at.
+     */
+    private function applyFilters(Builder $query, Request $request): void
+    {
         if ($term = trim((string) $request->query('query', ''))) {
             $query->where(function (Builder $q) use ($term) {
                 $q->where('title', 'like', "%{$term}%")
@@ -80,27 +110,6 @@ class JobPostingController extends ApiController
         if (($org = (string) $request->query('organisation', '')) !== '') {
             $query->where('organisation_id', PublicId::decode('org', $org) ?? 0);
         }
-
-        // Payment × business document, in the client's own status wording —
-        // see JobPosting::hiringStage().
-        if (($stage = (string) $request->query('stage', '')) !== ''
-            && array_key_exists($stage, JobPosting::hiringStageLabels())) {
-            $query->atHiringStage($stage);
-        }
-
-        $sort = match ($request->query('sort')) {
-            'oldest' => ['posted_at', 'asc'],
-            'applicants' => ['applications_count', 'desc'],
-            default => ['posted_at', 'desc'],
-        };
-
-        $paginator = $query->orderBy($sort[0], $sort[1])->paginate($this->perPage($request));
-
-        $paginator->setCollection(
-            $paginator->getCollection()->map(fn (JobPosting $job) => $this->row($job)),
-        );
-
-        return ApiResponse::paginated($paginator);
     }
 
     /** GET /admin/jobs/{jobId} */
@@ -452,16 +461,19 @@ class JobPostingController extends ApiController
 
     /**
      * GET /admin/jobs/stages — how many postings sit at each stage of the
-     * paid-posting pipeline, for the tabs above the list.
+     * paid-posting pipeline, for the tabs above the list. Takes the same
+     * filters as the list (search, status, missing location, company …), so
+     * a chip's number is what tapping it shows.
      */
-    public function stages(): JsonResponse
+    public function stages(Request $request): JsonResponse
     {
         return ApiResponse::data([
             'stages' => collect(JobPosting::hiringStageLabels())
                 ->map(fn (string $label, string $stage) => [
                     'id' => $stage,
                     'label' => $label,
-                    'count' => JobPosting::query()->atHiringStage($stage)->count(),
+                    'count' => tap(JobPosting::query(), fn (Builder $q) => $this->applyFilters($q, $request))
+                        ->atHiringStage($stage)->count(),
                 ])
                 ->values()
                 ->all(),

@@ -81,6 +81,8 @@ class PaymentService
                 'reach' => $reach,
                 'quantity' => $quantity,
                 'job_posting_id' => $job->id,
+                'plan_name' => $this->jobPlans->label($tier, $reach, $quantity),
+                'plan_days' => PlanSettings::int('recruiter_days'),
             ],
             'amount_paise' => $amount,
             'method' => $method,
@@ -156,6 +158,7 @@ class PaymentService
         if ($existing !== null) {
             $existing->fill([
                 'plan_id' => $plan['id'],
+                'meta' => PaymentOrder::snapshot($plan),
                 'amount_paise' => $amount,
                 'method' => $method,
                 'gateway' => $this->gateway->name(),
@@ -168,6 +171,7 @@ class PaymentService
             'user_id' => $user->id,
             'audience' => $audience->value,
             'plan_id' => $plan['id'],
+            'meta' => PaymentOrder::snapshot($plan),
             'amount_paise' => $amount,
             'currency' => 'INR',
             'method' => $method,
@@ -279,7 +283,10 @@ class PaymentService
                 return;
             }
 
-            $this->subscriptions->subscribe($user, $order->audience, $plan);
+            $sub = $this->subscriptions->subscribe($user, $order->audience, $plan);
+            if (! ($plan['is_free'] ?? false) && $sub->expires_at !== null) {
+                $this->recordPeriod($order, $sub->expires_at, (int) ($plan['days'] ?? 0));
+            }
         });
 
         return $order->refresh();
@@ -338,6 +345,9 @@ class PaymentService
     private function activateRecruiterPlan(User $user, PaymentOrder $order): JobCredit
     {
         $credit = $this->jobPlans->grantMonthly($user, $order->id);
+        if ($credit->expires_at !== null) {
+            $this->recordPeriod($order, $credit->expires_at, PlanSettings::int('recruiter_days'));
+        }
 
         Subscription::updateOrCreate(
             ['user_id' => $user->id, 'audience' => NotificationAudience::Recruiter->value],
@@ -349,6 +359,26 @@ class PaymentService
         );
 
         return $credit;
+    }
+
+    /**
+     * Writes the dates this payment's plan runs on the order, so the history
+     * reads "₹1 · 3 Nov → 3 Dec" even after the price or length changes.
+     * A renewal bought early starts where the running plan ends.
+     */
+    private function recordPeriod(PaymentOrder $order, \DateTimeInterface $end, int $days): void
+    {
+        $end = \Illuminate\Support\Carbon::instance($end);
+        $start = $days > 0 ? $end->copy()->subDays($days) : now();
+        if ($start->lt($order->paid_at ?? now())) {
+            $start = ($order->paid_at ?? now())->copy();
+        }
+
+        $order->forceFill(['meta' => array_merge($order->meta ?? [], [
+            'plan_days' => $days > 0 ? $days : ($order->meta['plan_days'] ?? null),
+            'period_start' => $start->toIso8601String(),
+            'period_end' => $end->toIso8601String(),
+        ])])->save();
     }
 
     public function requirePlan(NotificationAudience $audience, string $planId): array

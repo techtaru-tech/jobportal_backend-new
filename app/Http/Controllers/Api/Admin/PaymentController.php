@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Api\Admin;
 
+use App\Services\AdminAuditor;
+use App\Services\Payments\PaymentRefunds;
 use App\Enums\PaymentStatus;
 use App\Http\Controllers\Controller;
 use App\Models\PaymentOrder;
@@ -64,6 +66,28 @@ class PaymentController extends Controller
                 'refunded_count' => PaymentOrder::query()->where('status', PaymentStatus::Refunded)->count(),
             ],
         ]);
+    }
+
+    /**
+     * POST /admin/payments/{order}/refund — refunds the whole amount this
+     * order was paid (admin:write).
+     */
+    public function refund(Request $request, int $order, PaymentRefunds $refunds, AdminAuditor $auditor): JsonResponse
+    {
+        $v = $request->validate(['reason' => ['nullable', 'string', 'max:200']]);
+        $row = PaymentOrder::query()->findOrFail($order);
+
+        $row = $refunds->refundNow($row, trim((string) ($v['reason'] ?? '')) ?: 'Refunded by admin');
+
+        $auditor->log(
+            action: 'payments.refund',
+            summary: "Refunded order #{$row->id} ({$row->amountLabel()})",
+            subjectType: 'PaymentOrder',
+            subjectId: (string) $row->id,
+            changes: ['amount_paise' => $row->amount_paise, 'refund_id' => $row->meta['refund_id'] ?? null],
+        );
+
+        return ApiResponse::data($row->toApi(), "Refunded {$row->amountLabel()} — the amount paid for this order.");
     }
 
     public function settings(): JsonResponse

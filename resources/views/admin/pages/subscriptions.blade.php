@@ -1,10 +1,10 @@
 {{--
   Plans and subscribers.
 
-  Read-only, with one thing worth understanding: **there is no payment
-  gateway**. `POST /subscription` activates a plan immediately and
-  `paid_period_days` is a config constant, so there are no invoices,
-  transactions or refunds to display and nothing here pretends otherwise.
+  Each subscriber row shows what that account actually paid for its plan (the
+  price then, not today's), and "History" lists every plan payment with the
+  period it bought. A refund always returns exactly the amount that order was
+  paid — Razorpay is asked for that amount, then the plan it bought ends.
 --}}
 <template x-if="view === 'subscriptions'">
   <div class="animate-enter-up" x-init="loadPlans(); loadSubs()">
@@ -79,10 +79,67 @@
       'title' => 'Subscribers', 'hint' => 'A lapsed row still reads as the free plan to the app',
     ])
 
+    {{-- Plan history of one account: what each payment bought, at the price
+         paid then (not today's), and a refund of exactly that amount. --}}
+    <template x-if="subs.open">
+      <div class="mb-lg rounded-card overflow-hidden bg-surface border-hair border-hairline shadow-card">
+        <div class="flex items-center justify-between gap-md border-b border-hairline-divider px-lg py-md">
+          <div class="min-w-0">
+            <span class="block text-kicker text-ink-secondary">PLAN HISTORY</span>
+            <span class="block truncate text-bodysm font-semibold text-ink"
+                  x-text="subs.open.user.phone + ' · ' + (subs.open.audience === 'recruiter' ? 'Employer' : 'Job seeker')"></span>
+          </div>
+          <button type="button" @click="subs.open = null" class="wa-btn-ghost-sm">Close</button>
+        </div>
+        <template x-if="!subs.open.history.length">
+          <p class="px-lg py-md text-bodysm text-ink-muted">No paid plans yet — this account has only used the free plan.</p>
+        </template>
+        <div class="overflow-x-auto" x-show="subs.open.history.length">
+          <table class="w-full text-left">
+            <thead>
+              <tr>
+                <th class="whitespace-nowrap border-b border-hairline px-lg py-sm text-kicker text-ink-muted">PAID ON</th>
+                <th class="whitespace-nowrap border-b border-hairline px-lg py-sm text-kicker text-ink-muted">PLAN</th>
+                <th class="whitespace-nowrap border-b border-hairline px-lg py-sm text-kicker text-ink-muted">PERIOD</th>
+                <th class="whitespace-nowrap border-b border-hairline px-lg py-sm text-kicker text-ink-muted text-right">PAID</th>
+                <th class="whitespace-nowrap border-b border-hairline px-lg py-sm text-kicker text-ink-muted">STATUS</th>
+                <th class="border-b border-hairline px-lg py-sm"></th>
+              </tr>
+            </thead>
+            <tbody>
+              <template x-for="o in subs.open.history" :key="o.id">
+                <tr class="border-b border-hairline-divider last:border-0">
+                  <td class="px-lg py-sm align-middle">
+                    <span class="block text-bodysm text-ink" x-text="fmtDate(o.paid_at || o.created_at)"></span>
+                    <span class="block text-caption text-ink-muted" x-text="'#' + o.id"></span>
+                  </td>
+                  <td class="px-lg py-sm align-middle text-bodysm text-ink">
+                    <span x-text="o.plan_name"></span>
+                    <span class="text-caption text-ink-muted" x-show="o.plan_days" x-text="' · ' + o.plan_days + ' days'"></span>
+                  </td>
+                  <td class="px-lg py-sm align-middle text-caption text-ink-secondary whitespace-nowrap"
+                      x-text="o.period_start ? fmtDate(o.period_start) + ' → ' + fmtDate(o.period_end) : '—'"></td>
+                  <td class="px-lg py-sm align-middle text-right text-bodysm font-semibold tabular-nums text-ink" x-text="o.amount_label"></td>
+                  <td class="px-lg py-sm align-middle">
+                    <span class="inline-flex items-center rounded-field px-md py-[5px] text-tag whitespace-nowrap" :class="payStatusTone(o.status)" x-text="o.status_label"></span>
+                  </td>
+                  <td class="px-lg py-sm align-middle text-right">
+                    <button type="button" x-show="canWrite && o.refundable" @click="refundOrder(o)" :disabled="refunding === o.id"
+                            class="wa-btn-ghost-sm !border-danger !text-danger hover:!bg-danger-bg"
+                            x-text="refunding === o.id ? 'Refunding…' : 'Refund ' + o.amount_label"></button>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </template>
+
     @include('admin.partials.list-shell', [
       'state' => 'subs',
       'loader' => 'loadSubs',
-      'cols' => 5,
+      'cols' => 6,
       'showSearch' => false,
       'emptyTitle' => 'No subscriptions match',
       'emptyMessage' => 'Try a different audience or state.',
@@ -111,7 +168,8 @@
         <th scope="col" class="whitespace-nowrap border-b border-hairline px-lg py-md text-kicker text-ink-muted">PLAN</th>
         <th scope="col" class="whitespace-nowrap border-b border-hairline px-lg py-md text-kicker text-ink-muted hidden md:table-cell">AUDIENCE</th>
         <th scope="col" class="whitespace-nowrap border-b border-hairline px-lg py-md text-kicker text-ink-muted">STATE</th>
-        <th scope="col" class="whitespace-nowrap border-b border-hairline px-lg py-md text-kicker text-ink-muted text-right hidden lg:table-cell">EXPIRES</th>',
+        <th scope="col" class="whitespace-nowrap border-b border-hairline px-lg py-md text-kicker text-ink-muted text-right hidden lg:table-cell">EXPIRES</th>
+        <th scope="col" class="whitespace-nowrap border-b border-hairline px-lg py-md text-kicker text-ink-muted text-right">HISTORY</th>',
 
       'body' => '
         <template x-for="row in subs.data" :key="row.user.id + row.plan_id + row.started_at">
@@ -123,7 +181,9 @@
             </td>
             <td class="px-lg py-md align-middle text-bodysm text-ink">
               <span class="block truncate font-semibold" x-text="row.plan_name"></span>
-              <span class="block truncate text-caption text-ink-muted" x-text="row.price_label || \'\'"></span>
+              {{-- What this account paid for it, not today\'s price. --}}
+              <span class="block truncate text-caption text-ink-muted"
+                    x-text="row.paid_label ? (\'Paid \' + row.paid_label + (row.paid_status === \'refunded\' ? \' · refunded\' : \'\')) : (row.is_free ? \'Free\' : \'\')"></span>
             </td>
             <td class="px-lg py-md align-middle text-bodysm text-ink hidden md:table-cell">
               <span class="capitalize" x-text="row.audience.replace(\'_\', \' \')"></span>
@@ -138,6 +198,10 @@
               {{-- Null means never expires, which is how free plans are stored
                    — not an open-ended paid plan. --}}
               <span class="text-caption text-ink-muted" x-text="row.expires_at ? fmtDate(row.expires_at) : \'Never\'"></span>
+            </td>
+            <td class="px-lg py-md align-middle text-right">
+              <button type="button" @click.stop="subs.open = row; window.scrollTo({ top: 0, behavior: \'smooth\' })" class="wa-btn-ghost-sm whitespace-nowrap"
+                      x-text="\'History\' + (row.history.length ? \' (\' + row.history.length + \')\' : \'\')"></button>
             </td>
           </tr>
         </template>',

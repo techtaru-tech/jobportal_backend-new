@@ -145,6 +145,37 @@ class RazorpayGateway implements PaymentGateway
             : CaptureResult::paid($paymentId);
     }
 
+    /**
+     * Refunds [$order] in full — exactly the amount it was paid at, never
+     * today's price. Returns Razorpay's refund id.
+     */
+    public function refund(PaymentOrder $order): string
+    {
+        $paymentId = (string) $order->gateway_ref;
+        if (! str_starts_with($paymentId, 'pay_')) {
+            abort(422, 'This order has no Razorpay payment to refund.');
+        }
+
+        try {
+            $res = $this->http()->post(self::API."/payments/{$paymentId}/refund", [
+                'amount' => (int) $order->amount_paise,
+                'notes' => ['payment_order_id' => (string) $order->id],
+            ]);
+        } catch (GatewayNotConfigured $e) {
+            report($e);
+            abort(503, 'Payments are not set up on the server yet.');
+        } catch (\Throwable $e) {
+            report($e);
+            abort(503, "Couldn't reach Razorpay. Please try again.");
+        }
+
+        if ($res->failed()) {
+            abort(422, 'Razorpay: '.($res->json('error.description') ?: 'the refund was refused.'));
+        }
+
+        return (string) $res->json('id');
+    }
+
     /** The Razorpay order the webhook names → its PaymentOrder id, from the notes we set. */
     public function paymentOrderIdFor(string $razorpayOrderId): ?int
     {
