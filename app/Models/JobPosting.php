@@ -507,12 +507,61 @@ class JobPosting extends Model
         ], true);
     }
 
-    /** Marks postings past their expiry as `expired` (§7.3 — system-set). */
+    /**
+     * Marks postings past their expiry as `expired` (§7.3 — system-set), and
+     * those whose employer's plan has run out.
+     */
     public static function expireOverdue(): int
     {
-        return self::whereIn('posting_status', [JobPostingStatus::Active, JobPostingStatus::Paused])
+        $byDate = self::whereIn('posting_status', [JobPostingStatus::Active, JobPostingStatus::Paused])
             ->whereNotNull('expires_at')
             ->where('expires_at', '<=', now())
             ->update(['posting_status' => JobPostingStatus::Expired]);
+
+        return $byDate + self::expireWithEndedPlans();
+    }
+
+    /**
+     * A posting sent on the monthly plan goes inactive when the employer's
+     * plan runs out. A renewal carries it on: the plan's end is the latest
+     * end among the employer's monthly plans (a refund ends a plan now).
+     *
+     * An admin who switches a posting back on after the plan ended takes it
+     * off the plan's clock — its `reviewed_at` is then later than the end.
+     */
+    public static function expireWithEndedPlans(): int
+    {
+        $ends = JobCredit::query()
+            ->where('tier', JobPlanCatalog::MONTHLY)
+            ->whereNotNull('expires_at')
+            ->groupBy('user_id')
+            ->selectRaw('user_id, max(expires_at) as ends_at')
+            ->pluck('ends_at', 'user_id')
+            ->map(fn ($at) => \Illuminate\Support\Carbon::parse($at))
+            ->filter(fn ($at) => $at->isPast());
+
+        if ($ends->isEmpty()) {
+            return 0;
+        }
+
+        $expired = 0;
+        self::query()
+            ->whereIn('posting_status', [JobPostingStatus::Active, JobPostingStatus::Paused])
+            ->whereIn('user_id', $ends->keys())
+            ->whereHas('credit', fn (Builder $c) => $c->where('tier', JobPlanCatalog::MONTHLY))
+            ->get()
+            ->each(function (self $job) use ($ends, &$expired) {
+                $end = $ends[$job->user_id];
+                if (($job->reviewed_at ?? $job->posted_at)?->gt($end)) {
+                    return;
+                }
+                $job->forceFill([
+                    'posting_status' => JobPostingStatus::Expired,
+                    'expires_at' => $job->expires_at !== null && $job->expires_at->lt($end) ? $job->expires_at : $end,
+                ])->save();
+                $expired++;
+            });
+
+        return $expired;
     }
 }

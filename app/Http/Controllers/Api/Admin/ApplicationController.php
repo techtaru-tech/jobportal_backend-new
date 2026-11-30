@@ -27,6 +27,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  */
 class ApplicationController extends ApiController
 {
+    use Concerns\AdminListFilters;
+
     private const STUCK_AFTER_DAYS = 7;
 
     public function __construct(
@@ -68,6 +70,13 @@ class ApplicationController extends ApiController
                 ->where('status', ApplicationStatus::Selected->value)
                 ->whereDoesntHave('interview');
         }
+
+        // Where the job is.
+        [$region, $city] = $this->place($request);
+        if ($region !== '' || $city !== '') {
+            $query->whereHas('jobPosting', fn (Builder $j) => $this->wherePlaceColumns($j, $region, $city));
+        }
+        $this->filterDates($query, $request, 'applied_at');
 
         $sort = match ($request->query('sort')) {
             'oldest' => ['applied_at', 'asc'],

@@ -43,7 +43,7 @@
                 class="inline-flex shrink-0 items-center gap-xs rounded-chip border-chip px-lg py-sm text-chip whitespace-nowrap transition-colors duration-150">
           <span x-show="apps.missingInterview" x-html="ICONS.check" class="[&>svg]:h-[14px] [&>svg]:w-[14px] text-primary"></span>
           No interview set
-        </button>',
+        </button>' . view('admin.partials.list-filters', ['s' => 'apps', 'loader' => 'loadApplications', 'dates' => 'Applied'])->render(),
 
       'head' => '
         <th scope="col" class="whitespace-nowrap border-b border-hairline px-lg py-md text-kicker text-ink-muted">CANDIDATE</th>

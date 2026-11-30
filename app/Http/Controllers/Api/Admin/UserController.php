@@ -31,6 +31,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  */
 class UserController extends ApiController
 {
+    use Concerns\AdminListFilters;
+
     public function __construct(private readonly AdminAuditor $auditor) {}
 
     /** GET /admin/users */
@@ -75,6 +77,21 @@ class UserController extends ApiController
             $query->whereHas('candidateProfile', fn (Builder $p) => $p->where('home_city', $city));
         }
 
+        // Employer or job seeker — one account is one side (`users.role`).
+        if (in_array($role = (string) $request->query('role', ''), ['candidate', 'recruiter'], true)) {
+            $query->where('role', $role);
+        }
+
+        // Signed in on the Android / iOS app (it registered for push).
+        if ($request->filled('on_app')) {
+            $request->boolean('on_app')
+                ? $query->whereHas('deviceTokens')
+                : $query->whereDoesntHave('deviceTokens');
+        }
+
+        $this->filterUsersByPlace($query, $request);
+        $this->filterDates($query, $request, 'created_at');
+
         $sort = match ($request->query('sort')) {
             'oldest' => ['created_at', 'asc'],
             'last_login' => ['last_login_at', 'desc'],
@@ -89,6 +106,48 @@ class UserController extends ApiController
         );
 
         return ApiResponse::paginated($paginator);
+    }
+
+    /**
+     * GET /admin/users/app-stats — the app's users, employers and job seekers
+     * apart. An account counts as "on the app" once the Android / iOS app
+     * has registered it for notifications, which it does on sign-in. Store
+     * installs themselves (including people who never signed in) are only
+     * in Play Console / App Store Connect.
+     */
+    public function appStats(): JsonResponse
+    {
+        $side = function (string $role): array {
+            $onApp = fn (?string $platform = null, $since = null) => User::query()
+                ->where('role', $role)
+                ->whereHas('deviceTokens', function (Builder $d) use ($platform, $since) {
+                    if ($platform !== null) {
+                        $d->where('platform', $platform);
+                    }
+                    if ($since !== null) {
+                        $d->where('created_at', '>=', $since);
+                    }
+                })->count();
+
+            return [
+                'accounts' => User::query()->where('role', $role)->count(),
+                'on_app' => $onApp(),
+                'android' => $onApp('android'),
+                'ios' => $onApp('ios'),
+                'new_on_app_7_days' => $onApp(null, now()->subDays(7)),
+            ];
+        };
+
+        return ApiResponse::data([
+            'recruiter' => $side('recruiter'),
+            'candidate' => $side('candidate'),
+        ]);
+    }
+
+    /** GET /admin/places — states and their cities, for the place filters. */
+    public function places(): JsonResponse
+    {
+        return ApiResponse::data(config('india_locations'));
     }
 
     /**

@@ -27,6 +27,8 @@ use Illuminate\Support\Facades\Http;
  */
 class PaymentController extends Controller
 {
+    use Concerns\AdminListFilters;
+
     public function index(Request $request): JsonResponse
     {
         $query = PaymentOrder::query()->with('user:id,phone,role');
@@ -37,6 +39,11 @@ class PaymentController extends Controller
         if ($gateway = $request->query('gateway')) {
             $query->where('gateway', $gateway);
         }
+        if ($audience = $request->query('audience')) {
+            $query->where('audience', $audience);
+        }
+        $this->filterUsersByPlace($query, $request, 'user');
+        $this->filterDates($query, $request, 'created_at');
         if ($q = trim((string) $request->query('q'))) {
             $query->where(fn (Builder $w) => $w
                 ->where('gateway_ref', 'like', "%{$q}%")

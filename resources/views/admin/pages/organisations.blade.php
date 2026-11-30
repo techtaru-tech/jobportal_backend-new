@@ -37,7 +37,7 @@
                 class="inline-flex shrink-0 items-center gap-xs rounded-chip border-chip px-lg py-sm text-chip whitespace-nowrap transition-colors duration-150">
           <span x-show="orgs.dup" x-html="ICONS.check" class="[&>svg]:h-[14px] [&>svg]:w-[14px] text-primary"></span>
           Duplicate GST
-        </button>',
+        </button>' . view('admin.partials.list-filters', ['s' => 'orgs', 'loader' => 'loadOrgs', 'dates' => 'Joined'])->render(),
 
       'head' => '
         <th scope="col" class="whitespace-nowrap border-b border-hairline px-lg py-md text-kicker text-ink-muted">COMPANY</th>
@@ -130,7 +130,7 @@
               <p class="mt-[2px] text-caption text-ink-secondary"
                  x-text="orgDetail.data.organisation.has_document
                    ? 'Verify after checking the business document. Its paid jobs go live automatically; other waiting jobs can then be approved below.'
-                   : 'No business document yet — the employer uploads it after paying for a plan. It can be verified once the document is in.'"></p>
+                   : 'No business document yet — the employer uploads it after paying for a plan, or you can upload it below. It can be verified once the document is in.'"></p>
             </div>
             {{-- No document link here: the certificate has its own card below,
                  which is reachable whatever the verification state. --}}
@@ -189,6 +189,17 @@
                   <p class="mt-[2px] truncate text-caption text-ink-muted"
                      x-text="orgDetail.data.organisation.document_name || 'Company document'"></p>
                 </div>
+                {{-- The admin can add it for an employer who has not (sent
+                     by email or WhatsApp) — or replace it. --}}
+                <template x-if="canWrite">
+                  <label class="inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-sm rounded-button px-md text-btnghost font-semibold
+                                bg-surface text-ink border-btn border-hairline transition-colors duration-micro hover:bg-surface-muted"
+                         :class="orgDocUploading && 'pointer-events-none opacity-60'">
+                    <span x-html="ICONS.fileText" class="[&>svg]:h-4 [&>svg]:w-4"></span>
+                    <span x-text="orgDocUploading ? 'Uploading…' : (orgDetail.data.organisation.document_url ? 'Replace document' : 'Upload document')"></span>
+                    <input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/*" class="sr-only" @change="uploadOrgDocument($event)">
+                  </label>
+                </template>
                 <template x-if="orgDetail.data?.organisation.document_url">
                   <a :href="orgDetail.data?.organisation.document_url" target="_blank" rel="noopener"
                      class="inline-flex h-9 shrink-0 items-center justify-center gap-sm rounded-button px-md text-btnghost font-semibold
@@ -205,7 +216,7 @@
               <template x-if="!orgDetail.data?.organisation.document_url">
                 @include('admin.partials.empty-state', [
                   'icon' => 'fileText', 'title' => 'No document on file',
-                  'message' => 'This company has not uploaded a company document yet (GST certificate, shop licence or registration), so there is nothing to verify against. Ask them to upload one before deciding.',
+                  'message' => 'This company has not uploaded a company document yet (GST certificate, shop licence or registration), so there is nothing to verify against. Ask them to upload one, or upload it here with “Upload document” if they sent it to you.',
                 ])
               </template>
 

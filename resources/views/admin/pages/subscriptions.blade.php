@@ -148,7 +148,7 @@
           <select x-model="subs.audience" @change="loadSubs(1)" aria-label="Audience"
                   class="h-[46px] w-[170px] cursor-pointer appearance-none rounded-field bg-surface-muted px-md pr-10 text-input text-ink border-hair border-hairline outline-none transition-[border-color,box-shadow] duration-micro focus:border-focus focus:border-primary focus:shadow-glow">
             <option value="">Any audience</option>
-            <option value="job_seeker">Job seeker</option>
+            <option value="jobSeeker">Job seeker</option>
             <option value="recruiter">Recruiter</option>
           </select>
           <span x-html="ICONS.chevronDown" aria-hidden="true" class="pointer-events-none absolute right-md top-1/2 -translate-y-1/2 [&>svg]:h-5 [&>svg]:w-5 text-ink-muted"></span>
@@ -161,7 +161,7 @@
             <option value="lapsed">Lapsed</option>
           </select>
           <span x-html="ICONS.chevronDown" aria-hidden="true" class="pointer-events-none absolute right-md top-1/2 -translate-y-1/2 [&>svg]:h-5 [&>svg]:w-5 text-ink-muted"></span>
-        </div>',
+        </div>' . view('admin.partials.list-filters', ['s' => 'subs', 'loader' => 'loadSubs', 'dates' => 'Started'])->render(),
 
       'head' => '
         <th scope="col" class="whitespace-nowrap border-b border-hairline px-lg py-md text-kicker text-ink-muted">ACCOUNT</th>

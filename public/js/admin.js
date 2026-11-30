@@ -235,13 +235,13 @@
       /** Per-queue open counts from the feed, keyed as the NAV badges name them. */
       openWork: {},
 
-      users: { q: '', side: '', sort: '', data: [], meta: null, busy: false, error: false },
+      users: { q: '', role: '', onApp: '', verified: '', sort: '', region: '', city: '', from: '', to: '', data: [], meta: null, busy: false, error: false },
       userDetail: { data: null, busy: false },
 
       // `org` / `orgName`: set when the list is opened from a company page,
       // to show only that company's jobs.
       jobs: { q: '', status: '', stage: '', zero: false, unverified: false, missingCoords: false,
-              org: '', orgName: '',
+              org: '', orgName: '', plan: '', region: '', city: '', from: '', to: '',
               data: [], meta: null, busy: false, error: false },
       jobDetail: { data: null, busy: false },
       /** Paid-posting pipeline counts, for the stage pills above the list. */
@@ -252,26 +252,32 @@
       jobStatusPick: '',
       jobExpiryPick: '',
 
-      apps: { q: '', status: '', stuck: false, missingInterview: false,
+      apps: { q: '', status: '', stuck: false, missingInterview: false, region: '', city: '', from: '', to: '',
               data: [], meta: null, busy: false, error: false },
       appDetail: { data: null, busy: false },
       appStatusPick: '',
       appStatusReason: '',
 
-      orgs: { q: '', state: '', dup: false, data: [], meta: null, busy: false, error: false },
+      orgs: { q: '', state: '', dup: false, region: '', city: '', from: '', to: '', data: [], meta: null, busy: false, error: false },
       orgDetail: { data: null, busy: false },
       orgUnverifyReason: '',
 
       plans: { data: null },
-      subs: { audience: '', state: '', data: [], meta: null, busy: false, error: false, open: null },
+      subs: { audience: '', state: '', region: '', city: '', from: '', to: '', data: [], meta: null, busy: false, error: false, open: null },
       refunding: null,
 
       // Payments: the gateway is managed here (keys, on/off), and every order.
-      payments: { q: '', status: '', gateway: '', data: [], meta: null, summary: null, busy: false, error: false },
+      payments: { q: '', status: '', gateway: '', audience: '', region: '', city: '', from: '', to: '', data: [], meta: null, summary: null, busy: false, error: false },
       // Read-only: the gateway and its keys live in the server .env.
       paySettings: { data: null, busy: false, testing: false, test: null, copied: false },
 
       optionLists: { data: null, busy: false },
+      // States and their cities, for the place filters on every list.
+      places: {},
+      _placesLoading: false,
+      // App users, employers and job seekers apart (Users page).
+      appStats: null,
+      orgDocUploading: false,
       optionListDetail: { data: null, key: '', busy: false },
       newOptionValue: '',
 
@@ -881,9 +887,36 @@
       },
 
       // ── users ───────────────────────────────────────────────────────
+      /** Loads the state → cities list once, for the place filters. */
+      ensurePlaces() {
+        if (Object.keys(this.places).length || this._placesLoading) return
+        this._placesLoading = true
+        this.api('/admin/places')
+          .then((res) => { this.places = res.data || {} })
+          .catch(() => {})
+          .finally(() => { this._placesLoading = false })
+      },
+
+      /** The place and date filters every list shares. */
+      placeParams(s) {
+        return { region: s.region, city: s.city, from: s.from, to: s.to }
+      },
+
       loadUsers(page = 1) {
-        return this.loadList(this.users, '/admin/users',
-          { query: this.users.q, side: this.users.side, sort: this.users.sort }, page)
+        return this.loadList(this.users, '/admin/users', {
+          query: this.users.q,
+          role: this.users.role,
+          on_app: this.users.onApp,
+          verified: this.users.verified,
+          sort: this.users.sort,
+          ...this.placeParams(this.users),
+        }, page)
+      },
+
+      loadAppStats() {
+        this.api('/admin/users/app-stats')
+          .then((res) => { this.appStats = res.data })
+          .catch(() => {})
       },
 
       openUser(id) {
@@ -915,6 +948,8 @@
           unverified_employer: this.jobs.unverified,
           missing_coordinates: this.jobs.missingCoords,
           organisation: this.jobs.org,
+          plan: this.jobs.plan,
+          ...this.placeParams(this.jobs),
         }
       },
 
@@ -928,6 +963,7 @@
         Object.assign(this.jobs, {
           org: org.id, orgName: org.name, q: '', status: '', stage: '',
           zero: false, unverified: false, missingCoords: false,
+          plan: '', region: '', city: '', from: '', to: '',
         })
         this.go('jobs')
       },
@@ -1047,6 +1083,38 @@
           .catch((e) => this.showToast(e.message, true))
       },
 
+      /**
+       * Switches a posting on (active) or off (paused) for candidates. An
+       * admin switching it on also takes it off its plan's clock.
+       */
+      toggleJobLive(job, after) {
+        const on = job.status !== 'active'
+        if (!confirm(on
+          ? `Activate ${job.code}? It will be shown to job seekers again.`
+          : `Deactivate ${job.code}? Job seekers will no longer see it or be able to apply.`)) return
+        this.api('/admin/jobs/' + job.id + '/status', {
+          method: 'PATCH',
+          body: { status: on ? 'active' : 'paused', reason: on ? 'Activated by admin' : 'Deactivated by admin' },
+        })
+          .then((res) => { this.showToast(res.message || 'Updated.'); if (after) after() })
+          .catch((e) => this.showToast(e.message, true))
+      },
+
+      /** Adds (or replaces) a company's document from the admin side. */
+      uploadOrgDocument(event) {
+        const file = event.target.files && event.target.files[0]
+        event.target.value = ''
+        if (!file || this.orgDocUploading) return
+        const id = this.orgDetail.data.organisation.id
+        const form = new FormData()
+        form.append('file', file)
+        this.orgDocUploading = true
+        this.api('/admin/organisations/' + id + '/document', { method: 'POST', body: form })
+          .then((res) => { this.showToast(res.message || 'Document saved.'); this.openOrganisation(id) })
+          .catch((e) => this.showToast(e.message, true))
+          .finally(() => { this.orgDocUploading = false })
+      },
+
       setJobStatus() {
         if (!this.jobStatusPick) return
         const id = this.jobDetail.data.job.id
@@ -1074,6 +1142,7 @@
           status: this.apps.status,
           stuck: this.apps.stuck,
           missing_interview: this.apps.missingInterview,
+          ...this.placeParams(this.apps),
         }, page)
       },
 
@@ -1109,7 +1178,7 @@
       // ── organisations ───────────────────────────────────────────────
       loadOrgs(page = 1) {
         return this.loadList(this.orgs, '/admin/organisations',
-          { query: this.orgs.q, state: this.orgs.state, duplicate_gst: this.orgs.dup }, page)
+          { query: this.orgs.q, state: this.orgs.state, duplicate_gst: this.orgs.dup, ...this.placeParams(this.orgs) }, page)
       },
 
       openOrganisation(id) {
@@ -1198,7 +1267,7 @@
       },
       loadSubs(page = 1) {
         return this.loadList(this.subs, '/admin/subscriptions',
-          { audience: this.subs.audience, state: this.subs.state }, page)
+          { audience: this.subs.audience, state: this.subs.state, ...this.placeParams(this.subs) }, page)
           .then(() => {
             // Keep an open history panel in step with the reloaded row.
             const o = this.subs.open
@@ -1231,7 +1300,7 @@
       loadPayments(page = 1) {
         const state = this.payments
         const search = new URLSearchParams()
-        Object.entries({ q: state.q, status: state.status, gateway: state.gateway }).forEach(([k, v]) => { if (v) search.set(k, v) })
+        Object.entries({ q: state.q, status: state.status, gateway: state.gateway, audience: state.audience, ...this.placeParams(state) }).forEach(([k, v]) => { if (v) search.set(k, v) })
         search.set('page', page || 1)
         search.set('per_page', 20)
         state.busy = true

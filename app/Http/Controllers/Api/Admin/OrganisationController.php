@@ -10,6 +10,7 @@ use App\Services\AdminAuditor;
 use App\Services\JobPostingFlow;
 use App\Services\Notifier;
 use App\Support\ApiResponse;
+use App\Support\FileRetention;
 use App\Support\PrivateFiles;
 use App\Support\PublicId;
 use Illuminate\Database\Eloquent\Builder;
@@ -41,6 +42,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  */
 class OrganisationController extends ApiController
 {
+    use Concerns\AdminListFilters;
+
     public function __construct(
         private readonly AdminAuditor $auditor,
         private readonly Notifier $notifier,
@@ -88,6 +91,12 @@ class OrganisationController extends ApiController
                     ->havingRaw('count(*) > 1');
             });
         }
+
+        [$region, $city] = $this->place($request);
+        if ($region !== '' || $city !== '') {
+            $this->whereCompanyPlace($query, $region, $city);
+        }
+        $this->filterDates($query, $request, 'created_at');
 
         $sort = match ($request->query('sort')) {
             // Oldest-waiting first is the correct default for a review queue.
@@ -195,6 +204,56 @@ class OrganisationController extends ApiController
                     'at' => $log->created_at->toIso8601String(),
                 ])->all(),
         ]);
+    }
+
+    /**
+     * POST /admin/organisations/{organisationId}/document
+     *
+     * The admin adds the company document for an employer who has not
+     * uploaded it (sent by email or WhatsApp, say). Replaces any earlier one.
+     * Verification is left as it is: check the document, then verify.
+     */
+    public function uploadDocument(Request $request, string $organisationId): JsonResponse
+    {
+        $org = $this->findOrganisation($organisationId);
+        $limits = config('options.uploads.organisation_document');
+
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:'.implode(',', $limits['mimes']), 'max:'.$limits['max_kb']],
+        ], [
+            'file.mimes' => 'Upload the company document (GST certificate, shop licence or registration) as a PDF, JPG, or PNG.',
+            'file.max' => 'The document must be smaller than 10 MB.',
+        ]);
+
+        $file = $request->file('file');
+        $previousName = $org->document_name;
+        $previousPath = $org->document_path;
+
+        // Stored privately like the employer's own upload, served through
+        // short-lived signed URLs.
+        $path = $file->store("organisations/{$org->id}", PrivateFiles::DISK);
+
+        $org->fill([
+            'document_name' => $file->getClientOriginalName(),
+            'document_path' => $path,
+        ])->save();
+
+        FileRetention::replacePrivate($previousPath);
+
+        $this->auditor->log(
+            action: 'organisation.document',
+            summary: ($previousPath ? 'Replaced' : 'Added').' the company document for '.$org->name,
+            subjectType: 'Organisation',
+            subjectId: PublicId::encode('org', $org->id),
+            changes: ['document_name' => ['from' => $previousName, 'to' => $org->document_name]],
+        );
+
+        return ApiResponse::data([
+            'document_name' => $org->document_name,
+            'document_url' => PrivateFiles::url($path),
+        ], $org->verified
+            ? 'Document saved.'
+            : 'Document saved. Check it, then verify the company.');
     }
 
     /**

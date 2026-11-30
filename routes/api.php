@@ -230,6 +230,8 @@ Route::prefix('v1')->group(function () {
 
             /* Accounts — one list for both sides; see the controller docblock. */
             Route::get('users', [Admin\UserController::class, 'index']);
+            Route::get('users/app-stats', [Admin\UserController::class, 'appStats']);
+            Route::get('places', [Admin\UserController::class, 'places']);
             Route::get('users/{userId}', [Admin\UserController::class, 'show']);
 
             Route::get('jobs', [Admin\JobPostingController::class, 'index']);
@@ -306,6 +308,7 @@ Route::prefix('v1')->group(function () {
 
                 Route::patch('applications/{reference}/status', [Admin\ApplicationController::class, 'updateStatus']);
 
+                Route::post('organisations/{organisationId}/document', [Admin\OrganisationController::class, 'uploadDocument']);
                 Route::post('organisations/{organisationId}/verify', [Admin\OrganisationController::class, 'verify']);
                 Route::post('organisations/{organisationId}/unverify', [Admin\OrganisationController::class, 'unverify']);
                 Route::post('organisations/{organisationId}/approve-jobs', [Admin\OrganisationController::class, 'approveJobs']);

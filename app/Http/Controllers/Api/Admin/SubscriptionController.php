@@ -36,6 +36,8 @@ use Illuminate\Http\Request;
  */
 class SubscriptionController extends ApiController
 {
+    use Concerns\AdminListFilters;
+
     /** GET /admin/subscriptions */
     public function index(Request $request): JsonResponse
     {
@@ -58,6 +60,9 @@ class SubscriptionController extends ApiController
             'lapsed' => $query->whereNotNull('expires_at')->where('expires_at', '<=', now()),
             default => null,
         };
+
+        $this->filterUsersByPlace($query, $request, 'user');
+        $this->filterDates($query, $request, 'started_at');
 
         $paginator = $query->latest()->paginate($this->perPage($request));
 

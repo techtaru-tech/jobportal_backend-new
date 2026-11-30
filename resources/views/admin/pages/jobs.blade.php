@@ -75,7 +75,16 @@
                 class="inline-flex shrink-0 items-center gap-xs rounded-chip border-chip px-lg py-sm text-chip whitespace-nowrap transition-colors duration-150">
           <span x-show="jobs.missingCoords" x-html="ICONS.check" class="[&>svg]:h-[14px] [&>svg]:w-[14px] text-primary"></span>
           Missing location
-        </button>',
+        </button>
+        <div class="relative">
+          <select x-model="jobs.plan" @change="loadJobs(1)" aria-label="Plan"
+                  class="h-[46px] w-[170px] cursor-pointer appearance-none rounded-field bg-surface-muted px-md pr-10 text-input text-ink border-hair border-hairline outline-none transition-[border-color,box-shadow] duration-micro focus:border-focus focus:border-primary focus:shadow-glow">
+            <option value="">Paid or free</option>
+            <option value="paid">On a paid plan</option>
+            <option value="free">Free post</option>
+          </select>
+          <span x-html="ICONS.chevronDown" aria-hidden="true" class="pointer-events-none absolute right-md top-1/2 -translate-y-1/2 [&>svg]:h-5 [&>svg]:w-5 text-ink-muted"></span>
+        </div>' . view('admin.partials.list-filters', ['s' => 'jobs', 'loader' => 'loadJobs', 'dates' => 'Posted'])->render(),
 
       'head' => '
         <th scope="col" class="whitespace-nowrap border-b border-hairline px-lg py-md text-kicker text-ink-muted">POSTING</th>
@@ -107,6 +116,11 @@
               <span x-html="statusDot(row.status, \'job\')"></span>
               <span class="mt-[2px] block text-caption text-ink-secondary" x-text="row.stage_label"></span>
               <span x-show="row.plan" class="block text-caption text-ink-muted" x-text="row.plan"></span>
+              <template x-if="canWrite && [\'active\', \'paused\', \'expired\', \'closed\'].includes(row.status)">
+                <button type="button" @click.stop="toggleJobLive(row, () => loadJobs(jobs.meta?.current_page || 1))"
+                        :class="row.status === \'active\' ? \'!border-danger !text-danger hover:!bg-danger-bg\' : \'\'"
+                        class="mt-xs wa-btn-ghost-sm" x-text="row.status === \'active\' ? \'Deactivate\' : \'Activate\'"></button>
+              </template>
             </td>
             <td class="px-lg py-md align-middle text-bodysm text-right tabular-nums" x-text="row.applicants"></td>
             <td class="px-lg py-md align-middle text-right hidden lg:table-cell">
@@ -140,6 +154,12 @@
             </p>
             <div class="mt-sm flex flex-wrap items-center gap-sm">
               <span x-html="statusDot(jobDetail.data.job.status, 'job')"></span>
+              {{-- Switch the posting on or off for job seekers. --}}
+              <template x-if="canWrite && ['active', 'paused', 'expired', 'closed'].includes(jobDetail.data.job.status)">
+                <button type="button" @click="toggleJobLive(jobDetail.data.job, () => openJob(jobDetail.data.job.id))"
+                        :class="jobDetail.data.job.status === 'active' ? '!border-danger !text-danger hover:!bg-danger-bg' : ''"
+                        class="wa-btn-ghost-sm" x-text="jobDetail.data.job.status === 'active' ? 'Deactivate job' : 'Activate job'"></button>
+              </template>
               <template x-if="jobDetail.data.job.salary">
                 <span class="inline-flex items-center rounded-field px-md py-[5px] text-tag whitespace-nowrap bg-primary-light text-primary-dark"
                       x-text="jobDetail.data.job.salary"></span>

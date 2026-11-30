@@ -15,6 +15,7 @@ use App\Support\ApiResponse;
 use App\Support\Display;
 use App\Support\PublicId;
 use Carbon\CarbonImmutable;
+use App\Services\JobPlanCatalog;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,6 +35,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  */
 class JobPostingController extends ApiController
 {
+    use Concerns\AdminListFilters;
+
     public function __construct(
         private readonly AdminAuditor $auditor,
         private readonly Notifier $notifier,
@@ -110,6 +113,16 @@ class JobPostingController extends ApiController
         if (($org = (string) $request->query('organisation', '')) !== '') {
             $query->where('organisation_id', PublicId::decode('org', $org) ?? 0);
         }
+
+        [$region, $city] = $this->place($request);
+        $this->wherePlaceColumns($query, $region, $city);
+        $this->filterDates($query, $request, 'posted_at');
+
+        match ($request->query('plan')) {
+            'paid' => $query->whereNotNull('job_credit_id')->where('plan_tier', '!=', JobPlanCatalog::FREE),
+            'free' => $query->where(fn (Builder $q) => $q->whereNull('job_credit_id')->orWhere('plan_tier', JobPlanCatalog::FREE)),
+            default => null,
+        };
     }
 
     /** GET /admin/jobs/{jobId} */
@@ -231,7 +244,20 @@ class JobPostingController extends ApiController
 
         $wasOwnerAllowed = $from->canTransitionTo($to);
 
-        $job->forceFill(['posting_status' => $to->value])->save();
+        $changes = ['posting_status' => $to->value];
+        if ($to === JobPostingStatus::Active) {
+            // Switched on by an admin: off the plan's clock (see
+            // JobPosting::expireWithEndedPlans), and a fresh live window if
+            // the old one has passed — or the hourly expiry would turn it
+            // straight back off.
+            $changes['reviewed_at'] = now();
+            $changes['reviewed_by_admin_id'] = $request->user()?->id;
+            if ($job->expires_at !== null && $job->expires_at->isPast()) {
+                $changes['expires_at'] = now()->addDays(JobPlanCatalog::liveDays());
+            }
+        }
+
+        $job->forceFill($changes)->save();
 
         $reason = trim((string) ($validated['reason'] ?? ''));
 

@@ -7,12 +7,37 @@
   human, with a facet for each side.
 --}}
 <template x-if="view === 'users'">
-  <div class="animate-enter-up" x-init="loadUsers()">
+  <div class="animate-enter-up" x-init="loadUsers(); loadAppStats()">
     @include('admin.partials.page-header', [
       'kicker' => 'Accounts',
       'title' => 'Accounts',
-      'description' => 'One row per person — an account can be a candidate and a recruiter at the same time.',
+      'description' => 'Every employer and job seeker account. Filter by side, state, city or join date.',
     ])
+
+    {{-- App users, employers and job seekers apart: accounts signed in on
+         the Android / iOS app. Store installs (including people who never
+         signed in) are only in Play Console / App Store Connect. --}}
+    <template x-if="appStats">
+      <div class="mb-lg">
+        <div class="grid gap-md sm:grid-cols-2">
+          <button type="button" @click="users.role = 'recruiter'; users.onApp = '1'; loadUsers(1)"
+                  class="rounded-card bg-surface border-hair border-hairline shadow-card p-lg text-left transition-colors duration-micro hover:border-primary">
+            <span class="block text-kicker text-ink-secondary">EMPLOYERS ON THE APP</span>
+            <span class="mt-xs block text-h2 font-semibold tabular-nums text-ink" x-text="fmtNumber(appStats.recruiter.on_app)"></span>
+            <span class="mt-[2px] block text-caption text-ink-muted"
+                  x-text="'of ' + fmtNumber(appStats.recruiter.accounts) + ' accounts · Android ' + fmtNumber(appStats.recruiter.android) + ' · iOS ' + fmtNumber(appStats.recruiter.ios) + ' · +' + fmtNumber(appStats.recruiter.new_on_app_7_days) + ' this week'"></span>
+          </button>
+          <button type="button" @click="users.role = 'candidate'; users.onApp = '1'; loadUsers(1)"
+                  class="rounded-card bg-surface border-hair border-hairline shadow-card p-lg text-left transition-colors duration-micro hover:border-primary">
+            <span class="block text-kicker text-ink-secondary">JOB SEEKERS ON THE APP</span>
+            <span class="mt-xs block text-h2 font-semibold tabular-nums text-ink" x-text="fmtNumber(appStats.candidate.on_app)"></span>
+            <span class="mt-[2px] block text-caption text-ink-muted"
+                  x-text="'of ' + fmtNumber(appStats.candidate.accounts) + ' accounts · Android ' + fmtNumber(appStats.candidate.android) + ' · iOS ' + fmtNumber(appStats.candidate.ios) + ' · +' + fmtNumber(appStats.candidate.new_on_app_7_days) + ' this week'"></span>
+          </button>
+        </div>
+        <p class="mt-xs text-caption text-ink-muted">Counted when someone signs in on the Android or iOS app. Play Store download totals (including people who never signed in) are in Play Console.</p>
+      </div>
+    </template>
 
     @include('admin.partials.list-shell', [
       'state' => 'users',
@@ -23,11 +48,29 @@
       'emptyMessage' => 'Try a different search or filter.',
       'filters' => '
         <div class="relative">
-          <select x-model="users.side" @change="loadUsers(1)" aria-label="Side"
-                  class="h-[46px] w-[150px] cursor-pointer appearance-none rounded-field bg-surface-muted px-md pr-10 text-input text-ink border-hair border-hairline outline-none transition-[border-color,box-shadow] duration-micro focus:border-focus focus:border-primary focus:shadow-glow">
-            <option value="">Any side</option>
-            <option value="recruiter">Recruiter</option>
-            <option value="candidate">Candidate</option>
+          <select x-model="users.role" @change="loadUsers(1)" aria-label="Employer or job seeker"
+                  class="h-[46px] w-[170px] cursor-pointer appearance-none rounded-field bg-surface-muted px-md pr-10 text-input text-ink border-hair border-hairline outline-none transition-[border-color,box-shadow] duration-micro focus:border-focus focus:border-primary focus:shadow-glow">
+            <option value="">Everyone</option>
+            <option value="recruiter">Employers</option>
+            <option value="candidate">Job seekers</option>
+          </select>
+          <span x-html="ICONS.chevronDown" aria-hidden="true" class="pointer-events-none absolute right-md top-1/2 -translate-y-1/2 [&>svg]:h-5 [&>svg]:w-5 text-ink-muted"></span>
+        </div>
+        <div class="relative">
+          <select x-model="users.onApp" @change="loadUsers(1)" aria-label="On the app"
+                  class="h-[46px] w-[170px] cursor-pointer appearance-none rounded-field bg-surface-muted px-md pr-10 text-input text-ink border-hair border-hairline outline-none transition-[border-color,box-shadow] duration-micro focus:border-focus focus:border-primary focus:shadow-glow">
+            <option value="">App or website</option>
+            <option value="1">Signed in on the app</option>
+            <option value="0">Not on the app</option>
+          </select>
+          <span x-html="ICONS.chevronDown" aria-hidden="true" class="pointer-events-none absolute right-md top-1/2 -translate-y-1/2 [&>svg]:h-5 [&>svg]:w-5 text-ink-muted"></span>
+        </div>
+        <div class="relative">
+          <select x-model="users.verified" @change="loadUsers(1)" aria-label="Phone verified"
+                  class="h-[46px] w-[170px] cursor-pointer appearance-none rounded-field bg-surface-muted px-md pr-10 text-input text-ink border-hair border-hairline outline-none transition-[border-color,box-shadow] duration-micro focus:border-focus focus:border-primary focus:shadow-glow">
+            <option value="">Any phone</option>
+            <option value="1">Phone verified</option>
+            <option value="0">Not verified</option>
           </select>
           <span x-html="ICONS.chevronDown" aria-hidden="true" class="pointer-events-none absolute right-md top-1/2 -translate-y-1/2 [&>svg]:h-5 [&>svg]:w-5 text-ink-muted"></span>
         </div>
@@ -40,7 +83,7 @@
             <option value="applications">Most applications</option>
           </select>
           <span x-html="ICONS.chevronDown" aria-hidden="true" class="pointer-events-none absolute right-md top-1/2 -translate-y-1/2 [&>svg]:h-5 [&>svg]:w-5 text-ink-muted"></span>
-        </div>',
+        </div>' . view('admin.partials.list-filters', ['s' => 'users', 'loader' => 'loadUsers', 'dates' => 'Joined'])->render(),
 
       'head' => '
         <th scope="col" class="whitespace-nowrap border-b border-hairline px-lg py-md text-kicker text-ink-muted">PERSON</th>

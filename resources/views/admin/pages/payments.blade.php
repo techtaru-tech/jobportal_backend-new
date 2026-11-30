@@ -134,7 +134,16 @@
             <option value="test">Test</option>
           </select>
           <span x-html="ICONS.chevronDown" aria-hidden="true" class="pointer-events-none absolute right-md top-1/2 -translate-y-1/2 [&>svg]:h-5 [&>svg]:w-5 text-ink-muted"></span>
-        </div>',
+        </div>
+        <div class="relative">
+          <select x-model="payments.audience" @change="loadPayments(1)" aria-label="Paid by"
+                  class="h-[46px] w-[160px] cursor-pointer appearance-none rounded-field bg-surface-muted px-md pr-10 text-input text-ink border-hair border-hairline outline-none focus:border-primary focus:shadow-glow">
+            <option value="">Anyone</option>
+            <option value="recruiter">Employers</option>
+            <option value="jobSeeker">Job seekers</option>
+          </select>
+          <span x-html="ICONS.chevronDown" aria-hidden="true" class="pointer-events-none absolute right-md top-1/2 -translate-y-1/2 [&>svg]:h-5 [&>svg]:w-5 text-ink-muted"></span>
+        </div>' . view('admin.partials.list-filters', ['s' => 'payments', 'loader' => 'loadPayments', 'dates' => 'Paid on'])->render(),
       'head' => '
         <th scope="col" class="whitespace-nowrap border-b border-hairline px-lg py-md text-kicker text-ink-muted">ORDER</th>
         <th scope="col" class="whitespace-nowrap border-b border-hairline px-lg py-md text-kicker text-ink-muted">ACCOUNT</th>

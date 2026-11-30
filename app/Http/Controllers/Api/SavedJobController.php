@@ -20,7 +20,10 @@ class SavedJobController extends ApiController
 {
     public function index(Request $request): JsonResponse
     {
+        // Only jobs still open to candidates: a paused, expired or closed
+        // posting drops off the saved list.
         $jobs = JobPosting::query()
+            ->publiclyVisible()
             ->withOrganisation()
             ->whereIn('id', $request->user()->savedJobs()->select('job_posting_id'))
             ->withExists([
