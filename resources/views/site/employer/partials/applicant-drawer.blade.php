@@ -41,7 +41,7 @@
         <div class="border-b border-hairline bg-surface px-xl py-lg">
           <div class="flex items-start gap-lg">
             <span class="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-[16px] bg-primary-light text-h2 text-primary-dark">
-              <template x-if="dp.photo_url"><img :src="dp.photo_url" alt="" class="h-full w-full object-cover"></template>
+              <template x-if="dp.photo_url"><img :src="dp.photo_url" alt="" class="h-full w-full object-cover" x-on:error="dp.photo_url = ''"></template>
               <template x-if="!dp.photo_url"><span x-text="initials(apName(detail))"></span></template>
             </span>
             <div class="min-w-0 flex-1">

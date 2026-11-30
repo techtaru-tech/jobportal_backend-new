@@ -179,4 +179,27 @@ class DeepLinkTest extends TestCase
             );
         }
     }
+
+    public function test_the_upload_key_is_always_listed_and_env_keys_are_normalised(): void
+    {
+        $fps = config('deeplinks.android.sha256_fingerprints');
+
+        // Shipped with the config, so release builds verify without .env.
+        $this->assertContains('64:73:82:E3:45:80:7E:A7:79:0D:E9:50:2A:AA:D6:BF:A7:24:C6:84:C2:83:1B:8C:48:97:60:3E:65:73:5A:4E', $fps);
+        $this->assertContains('B8:F1:D9:8F:67:A0:07:00:4F:B5:72:30:15:3C:D0:C9:E1:F3:59:81:54:11:8F:7B:2C:67:0B:94:C0:B1:DD:00', $fps);
+        foreach ($fps as $fp) {
+            $this->assertMatchesRegularExpression('/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/', $fp);
+        }
+    }
+
+    public function test_open_in_the_app_uses_an_intent_link_on_android(): void
+    {
+        JobPosting::factory()->create(['code' => 'MC-45530']);
+
+        $this->withHeader('User-Agent', 'Mozilla/5.0 (Linux; Android 14) Chrome/120 Mobile')
+            ->get('/j/MC-45530')
+            ->assertOk()
+            ->assertSee('intent://job/MC-45530#Intent;scheme=inthes;package=', false)
+            ->assertSee('S.browser_fallback_url=', false);
+    }
 }

@@ -198,7 +198,7 @@
                         <td class="px-md py-md">
                           <div class="flex items-center gap-sm">
                             <span class="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary-light text-[11px] font-bold text-primary-dark">
-                              <template x-if="a.profile?.photo_url"><img :src="a.profile.photo_url" alt="" class="h-full w-full object-cover"></template>
+                              <template x-if="a.profile?.photo_url"><img :src="a.profile.photo_url" alt="" class="h-full w-full object-cover" x-on:error="a.profile.photo_url = ''"></template>
                               <template x-if="!a.profile?.photo_url"><span x-text="initials(apName(a))"></span></template>
                             </span>
                             <span class="min-w-0">

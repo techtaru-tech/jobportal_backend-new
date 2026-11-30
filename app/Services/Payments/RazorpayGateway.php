@@ -65,7 +65,10 @@ class RazorpayGateway implements PaymentGateway
             'name' => config('services.razorpay.business_name', 'INTHES'),
             'description' => $order->planName(),
             // An absolute URL: Razorpay's window loads it from its own origin.
-            'image' => url('/brand/inthes-mark.png'),
+            // The red INTHES tile: Razorpay shows the logo on a white tile,
+            // where the plain white mark disappears. Always https — Razorpay
+            // will not load an http or localhost image.
+            'image' => (string) config('services.razorpay.logo_url'),
             'prefill' => array_filter([
                 'contact' => $user?->phone ? '+91'.$user->phone : null,
                 'email' => $user?->email ?: $profile?->email,

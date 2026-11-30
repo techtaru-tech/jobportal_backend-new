@@ -45,6 +45,7 @@ return [
         'key_secret' => env('RAZORPAY_KEY_SECRET'),
         'webhook_secret' => env('RAZORPAY_WEBHOOK_SECRET'),
         'business_name' => env('RAZORPAY_BUSINESS_NAME', 'INTHES'),
+        'logo_url' => env('RAZORPAY_LOGO_URL') ?: 'https://inthesjobs.com/brand/inthes-pay-logo.png',
     ],
 
     'gemini' => [

@@ -102,14 +102,35 @@ class DeepLinkController extends Controller
             ], 404);
         }
 
-        return response()->view('deeplink.job', [
-            'job' => $job,
-            // Tried by the page itself, so a device where verification failed
-            // still gets into the app instead of stopping at the browser.
-            'appUrl' => JobShareLink::scheme($job),
+        // The website's own job page — same data, layout and colours as the
+        // website and the app — with an "Open in the app" bar on top.
+        return response(app(Site\SiteController::class)->job($code)->with([
+            // Tried only on tap, so a device where verification failed still
+            // gets into the app instead of stopping at the browser.
+            'appUrl' => $this->openAppUrl($job),
             'shareUrl' => JobShareLink::web($job),
             'storeUrl' => $this->storeUrl(),
-        ]);
+        ]));
+    }
+
+    /**
+     * The "Open in the app" link. On Android an intent: URL — Chrome opens
+     * the installed app, or Play if it isn't installed, with no guessing.
+     * Elsewhere the plain scheme, with the page's own store fallback.
+     */
+    private function openAppUrl(JobPosting $job): string
+    {
+        $scheme = JobShareLink::scheme($job);
+        if (! preg_match('/Android/i', (string) request()->userAgent())) {
+            return $scheme;
+        }
+
+        $rest = substr($scheme, strlen((string) config('deeplinks.scheme')) + 3);
+
+        return 'intent://'.$rest.'#Intent;scheme='.config('deeplinks.scheme')
+            .';package='.config('deeplinks.android.package')
+            .';S.browser_fallback_url='.rawurlencode((string) config('deeplinks.android.store_url'))
+            .';end';
     }
 
     /** Whichever store fits the visitor; Play is the fallback. */

@@ -211,7 +211,7 @@
               <li>
                 <a :href="jobUrl(a._job) + '?a=' + encodeURIComponent(a.application_id)" class="flex items-center gap-md px-xl py-md hover:bg-surface-muted/60">
                   <span class="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary-light text-caption font-bold text-primary-dark">
-                    <template x-if="a.profile?.photo_url"><img :src="a.profile.photo_url" alt="" class="h-full w-full object-cover"></template>
+                    <template x-if="a.profile?.photo_url"><img :src="a.profile.photo_url" alt="" class="h-full w-full object-cover" x-on:error="a.profile.photo_url = ''"></template>
                     <template x-if="!a.profile?.photo_url"><span x-text="initials(apName(a))"></span></template>
                   </span>
                   <span class="min-w-0 flex-1">

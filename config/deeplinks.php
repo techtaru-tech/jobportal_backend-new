@@ -61,14 +61,44 @@ return [
         |   keytool -list -v -keystore ~/.android/debug.keystore \
         |     -alias androiddebugkey -storepass android -keypass android
         |
-        | Comma-separated. Until at least one is present, assetlinks.json is
-        | served as an empty list and Android will not verify the App Link, so
-        | https links open the browser instead of the app.
+        | Three keys can sign this app, and a phone only opens links in the app
+        | when the key that signed *its* copy is listed:
+        |
+        |   Play app signing key  every install from the Play Store. Google
+        |                         re-signs the upload, so this is the one that
+        |                         matters. Play Console → Test and release →
+        |                         App integrity → App signing → SHA-256.
+        |                         Goes in ANDROID_SHA256_FINGERPRINTS.
+        |   upload key            builds installed straight from the release
+        |                         AAB/APK (android/app/upload-keystore.jks).
+        |   debug key             `flutter run` on the developer's machine.
+        |
+        | The last two are fixed and public (a fingerprint is not a secret), so
+        | they are listed here, as is the Play key; .env can add more. Entries are normalised
+        | to the AA:BB:… form Android compares against, and anything that is
+        | not a SHA-256 fingerprint is dropped rather than published.
         */
-        'sha256_fingerprints' => array_values(array_filter(array_map(
-            'trim',
-            explode(',', (string) env('ANDROID_SHA256_FINGERPRINTS', '')),
-        ))),
+        'sha256_fingerprints' => (function (): array {
+            $known = [
+                // Play app signing key (classical) — every Play Store install
+                '64:73:82:E3:45:80:7E:A7:79:0D:E9:50:2A:AA:D6:BF:A7:24:C6:84:C2:83:1B:8C:48:97:60:3E:65:73:5A:4E',
+                // upload-keystore.jks (alias `upload`)
+                'B8:F1:D9:8F:67:A0:07:00:4F:B5:72:30:15:3C:D0:C9:E1:F3:59:81:54:11:8F:7B:2C:67:0B:94:C0:B1:DD:00',
+                // the development machine's debug.keystore
+                '01:C0:ED:3C:F2:8E:AF:3D:7B:25:A1:62:52:0B:67:B0:BF:7E:51:FA:1F:DF:B6:21:E1:77:81:DA:96:AF:89:8A',
+            ];
+            $fromEnv = explode(',', (string) env('ANDROID_SHA256_FINGERPRINTS', ''));
+
+            $out = [];
+            foreach (array_merge($fromEnv, $known) as $raw) {
+                $hex = strtoupper(preg_replace('/[^0-9a-fA-F]/', '', (string) $raw));
+                if (strlen($hex) === 64) {
+                    $out[] = implode(':', str_split($hex, 2));
+                }
+            }
+
+            return array_values(array_unique($out));
+        })(),
 
         'store_url' => env(
             'ANDROID_STORE_URL',

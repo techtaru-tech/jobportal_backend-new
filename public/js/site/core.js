@@ -832,7 +832,7 @@
         currency: checkout.currency || 'INR',
         name: checkout.name || 'INTHES',
         description: checkout.description || '',
-        image: checkout.image || (location.origin + '/brand/inthes-mark.png'),
+        image: checkout.image || 'https://inthesjobs.com/brand/inthes-pay-logo.png',
         prefill: checkout.prefill || {},
         notes: checkout.notes || {},
         theme: { color: '#EB0401' },

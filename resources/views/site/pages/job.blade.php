@@ -13,6 +13,12 @@
 @section('canonical', route('site.job', $job->code))
 
 @push('head')
+@isset($shareUrl)
+{{-- A shared /j/ link: the preview card points back at it, and the copy stays
+     out of search (the /jobs/ page is the canonical one). --}}
+<meta property="og:url" content="{{ $shareUrl }}">
+<meta name="robots" content="noindex">
+@endisset
 {{--
   Google for Jobs structured data.
 
@@ -71,6 +77,28 @@
 @endpush
 
 @section('content')
+@isset($appUrl)
+{{-- Reached through a shared /j/ link: offer the app. Tapping tries the app's
+     own scheme and falls back to the store if nothing answers. --}}
+<div class="border-b border-hairline bg-primary-light">
+  <div class="mx-auto flex max-w-[1200px] items-center gap-md px-page py-sm lg:px-xl">
+    <p class="min-w-0 flex-1 text-bodysm font-medium text-primary-dark">Faster in the Inthes app — apply in one tap.</p>
+    <a id="open-app" href="{{ $appUrl }}" data-store="{{ $storeUrl }}" class="wa-btn-sm shrink-0">Open in the app</a>
+  </div>
+</div>
+<script>
+document.getElementById('open-app').addEventListener('click', function (e) {
+  if (this.getAttribute('href').indexOf('intent://') === 0) return // Android handles the fallback itself
+  e.preventDefault()
+  var store = this.dataset.store, left = false
+  function gone() { left = true }
+  document.addEventListener('visibilitychange', gone, { once: true })
+  window.addEventListener('pagehide', gone, { once: true })
+  window.location.href = this.getAttribute('href')
+  setTimeout(function () { if (!left && !document.hidden) window.location.href = store }, 1200)
+})
+</script>
+@endisset
 <div class="mx-auto max-w-[1200px] px-page py-xl lg:px-xl">
 
     <nav aria-label="Breadcrumb" class="mb-lg flex flex-wrap items-center gap-xs text-caption text-ink-muted">

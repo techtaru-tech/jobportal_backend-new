@@ -29,8 +29,8 @@
       <article class="wa-card flex flex-col !p-lg" :data-org="org.id">
         <div class="flex items-start gap-md">
           <span class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[12px] bg-primary-light text-h4 text-primary-dark">
-            <template x-if="org.logo_url"><img :src="org.logo_url" alt="" class="h-full w-full object-cover"></template>
-            <template x-if="!org.logo_url"><span x-text="initials(org.name)"></span></template>
+            <template x-if="org.logo_url"><img :src="org.logo_url" alt="" class="h-full w-full object-cover" x-on:error="org.logo_url = ''"></template>
+            <template x-if="!org.logo_url"><span x-text="(org.name || '').trim().charAt(0).toUpperCase()"></span></template>
           </span>
           <div class="min-w-0 flex-1">
             <p class="flex items-center gap-xs text-h4 text-ink">
