@@ -58,23 +58,59 @@ class PaymentController extends ApiController
             'audience' => ['required', Rule::in(NotificationAudience::values())],
             'plan_id' => ['required', 'string', 'max:40'],
             'method' => ['required', Rule::in(PaymentMethod::values())],
+            // Employer plans are per company.
+            'organisation_id' => ['nullable', 'string', 'max:40'],
         ]);
 
         $audience = NotificationAudience::from($validated['audience']);
         $this->assertOwnSide($request, $audience);
         $plan = $this->payments->requirePlan($audience, $validated['plan_id']);
 
+        $organisation = null;
+        if ($audience === NotificationAudience::Recruiter && ! ($plan['is_free'] ?? false)) {
+            $organisation = $this->planCompany($request, $validated['organisation_id'] ?? null);
+        }
+
         $order = $this->payments->openOrder(
             $request->user(),
             $audience,
             $plan,
             PaymentMethod::from($validated['method']),
+            $organisation,
         );
 
         return ApiResponse::data([
             'order' => $order->toApi(),
             'checkout' => $this->payments->checkoutFor($order),
         ]);
+    }
+
+    /**
+     * The company an employer plan is bought for: the one named, else the
+     * only one the account has. With several and none named, the employer
+     * is asked to choose — a plan posts one company's jobs.
+     */
+    private function planCompany(Request $request, ?string $organisationId): ?\App\Models\Organisation
+    {
+        $companies = $request->user()->organisations();
+
+        if ($organisationId !== null && $organisationId !== '') {
+            $org = (clone $companies)->find(\App\Support\PublicId::decode('org', $organisationId));
+            if ($org === null) {
+                abort(403, 'That company does not belong to your account.');
+            }
+
+            return $org;
+        }
+
+        $all = $companies->get();
+        if ($all->count() > 1) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'organisation_id' => ['Plans are per company. Choose which company this plan is for.'],
+            ])->status(422);
+        }
+
+        return $all->first();
     }
 
     /**

@@ -23,6 +23,11 @@ use Illuminate\Validation\ValidationException;
  *    `tier` is the plan's code (the first plan's older credits say
  *    `monthly`).
  *
+ * Plans are per company: a plan credit names the company it was bought for
+ * (`organisation_id`) and posts only that company's jobs, so an employer
+ * with two companies buys a plan for each. The free posts belong to the
+ * account (no company); so do plans bought before plans were per company.
+ *
  * Every kind is a `job_credits` row, so spending one is the same `useCredit`
  * path (paid flag, auto-approval, document hold, refunds). The Basic /
  * Silver / Gold packs are retired: an old unspent pack stays usable until it
@@ -150,12 +155,13 @@ class JobPlanCatalog
      * ending soonest), then any old pack, then the free post (kept for when
      * no plan is running).
      */
-    public function usableCredits(User $user): Collection
+    public function usableCredits(User $user, ?int $organisationId = null): Collection
     {
         $this->ensureFreeCredit($user);
 
         return JobCredit::query()
             ->where('user_id', $user->id)
+            ->forOrganisation($organisationId)
             ->usable()
             ->orderByRaw('case when tier = ? then 1 else 0 end', [self::FREE])
             ->orderByRaw('expires_at is null, expires_at asc')
@@ -163,10 +169,11 @@ class JobPlanCatalog
     }
 
     /** The plan this employer has running, if any (the latest-ending one). */
-    public function activePlanCredit(User $user): ?JobCredit
+    public function activePlanCredit(User $user, ?int $organisationId = null): ?JobCredit
     {
         return JobCredit::query()
             ->where('user_id', $user->id)
+            ->forOrganisation($organisationId)
             ->where('tier', '!=', self::FREE)
             ->whereNotNull('expires_at')
             ->usable()
@@ -229,11 +236,12 @@ class JobPlanCatalog
      * while the same plan is still running, the new period starts where the
      * running one ends.
      */
-    public function grantPlan(User $user, Plan $plan, ?int $paymentOrderId): JobCredit
+    public function grantPlan(User $user, Plan $plan, ?int $paymentOrderId, ?int $organisationId = null): JobCredit
     {
         $codes = array_merge([$plan->code], array_keys(array_filter(Plan::ALIASES, fn ($to) => $to === $plan->code)));
         $running = JobCredit::query()
             ->where('user_id', $user->id)
+            ->forOrganisation($organisationId)
             ->whereIn('tier', $codes)
             ->whereNotNull('expires_at')
             ->where('expires_at', '>', now())
@@ -243,6 +251,7 @@ class JobPlanCatalog
 
         return JobCredit::create([
             'user_id' => $user->id,
+            'organisation_id' => $organisationId,
             'payment_order_id' => $paymentOrderId,
             'tier' => $plan->code,
             'reach' => self::REACH,
@@ -253,17 +262,22 @@ class JobPlanCatalog
     }
 
     /** Starts the first employer plan — what older call sites mean by "the plan". */
-    public function grantMonthly(User $user, ?int $paymentOrderId): JobCredit
+    public function grantMonthly(User $user, ?int $paymentOrderId, ?int $organisationId = null): JobCredit
     {
         $plan = Plan::byCode(PlanSettings::RECRUITER_PAID) ?? $this->headlinePlan();
 
-        return $this->grantPlan($user, $plan, $paymentOrderId);
+        return $this->grantPlan($user, $plan, $paymentOrderId, $organisationId);
     }
 
-    public function toApi(?User $user = null): array
+    /**
+     * The catalogue, and what [$user] can post with. With [$organisationId]
+     * only the credits that post that company's jobs; `companies` lists the
+     * plan each of the account's companies has running.
+     */
+    public function toApi(?User $user = null, ?int $organisationId = null): array
     {
-        $credits = $user === null ? collect() : $this->usableCredits($user);
-        $running = $user === null ? null : $this->activePlanCredit($user);
+        $credits = $user === null ? collect() : $this->usableCredits($user, $organisationId);
+        $running = $user === null ? null : $this->activePlanCredit($user, $organisationId);
         $free = $credits->firstWhere('tier', self::FREE);
         $plans = $this->plans();
         $headline = $this->headlinePlan();
@@ -294,6 +308,8 @@ class JobPlanCatalog
                     'tier' => $c->tier,
                     'reach' => $c->reach,
                     'label' => $this->creditLabel($c),
+                    'organisation_id' => $c->organisation_id === null ? null : \App\Support\PublicId::encode('org', $c->organisation_id),
+                    'organisation' => $c->organisation?->name,
                     'unlimited' => $c->total >= self::UNLIMITED,
                     // Older clients print "N postings left": an unlimited
                     // plan reports a round number rather than a million.
@@ -311,9 +327,26 @@ class JobPlanCatalog
             'active_plan' => $running === null ? null : [
                 'credit_id' => $running->id,
                 'name' => Plan::byCode($running->tier)?->name,
+                'organisation' => $running->organisation?->name,
                 'expires_at' => $running->expires_at?->toIso8601String(),
                 'expires_label' => $running->expires_at?->format('j M Y'),
             ],
+            'plans_per_company' => true,
+            'companies' => $user === null ? [] : $user->organisations()->orderBy('name')->get()
+                ->map(function (\App\Models\Organisation $org) use ($user) {
+                    $plan = $this->activePlanCredit($user, $org->id);
+
+                    return [
+                        'id' => \App\Support\PublicId::encode('org', $org->id),
+                        'name' => $org->name,
+                        'active_plan' => $plan === null ? null : [
+                            'name' => Plan::byCode($plan->tier)?->name,
+                            'for_all_companies' => $plan->organisation_id === null,
+                            'expires_at' => $plan->expires_at?->toIso8601String(),
+                            'expires_label' => $plan->expires_at?->format('j M Y'),
+                        ],
+                    ];
+                })->values()->all(),
         ];
     }
 
@@ -346,7 +379,8 @@ class JobPlanCatalog
                 ? 'unlimited job posts'
                 : PlanSettings::count($c->remaining(), 'job post').' left';
 
-            return $plan->name.' plan · '.$posts.' till '.$c->expires_at?->format('j M Y');
+            return $plan->name.' plan'.($c->organisation ? ' for '.$c->organisation->name : '')
+                .' · '.$posts.' till '.$c->expires_at?->format('j M Y');
         }
 
         return $this->label($c->tier, $c->reach, $c->remaining());

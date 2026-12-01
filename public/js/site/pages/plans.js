@@ -19,6 +19,8 @@
       orders: [],
       ordersLoaded: false,
       jobPlans: null,
+      // Employer plans are per company: the one a plan is bought for.
+      company: '',
 
       async init() {
         await Inthes.whenReady()
@@ -34,7 +36,13 @@
         } catch (e) { this.loadError = e.message }
         this.loadOrders()
         if (this.audience === 'recruiter') {
-          Inthes.api('/recruiter/job-plans').then((r) => { this.jobPlans = r.data || null }).catch(() => { this.jobPlans = null })
+          Inthes.api('/recruiter/job-plans').then((r) => {
+            this.jobPlans = r.data || null
+            const list = this.companies
+            if (!list.find((c) => c.id === this.company)) {
+              this.company = (list.find((c) => !c.active_plan) || list[0] || {}).id || ''
+            }
+          }).catch(() => { this.jobPlans = null })
         }
       },
 
@@ -48,9 +56,16 @@
       },
 
       get plans() { return this.sub?.plans?.[this.audience] || [] },
+      get companies() { return this.jobPlans?.companies || [] },
+      get pickedCompany() { return this.companies.find((c) => c.id === this.company) || null },
       get active() { return this.sub?.active?.[this.audience] || null },
       get currentPlan() { return this.plans.find((p) => p.id === this.active?.plan_id) || this.plans.find((p) => p.is_free) || null },
-      isCurrent(plan) { return plan.id === (this.active?.plan_id || this.plans.find((p) => p.is_free)?.id) },
+      isCurrent(plan) {
+        // Employer plans are bought per company, so one is never "current"
+        // for the whole account.
+        if (this.audience === 'recruiter' && !plan.is_free) return false
+        return plan.id === (this.active?.plan_id || this.plans.find((p) => p.is_free)?.id)
+      },
 
       /** Free while a paid plan runs: it comes back on its own when the plan ends. */
       isLocked(plan) { return plan.is_free && !!this.currentPlan && !this.currentPlan.is_free },
@@ -59,6 +74,7 @@
         if (this.isCurrent(plan)) return 'Current plan'
         if (this.isLocked(plan)) return 'After your plan ends'
         if (plan.is_free) return 'Switch to Free'
+        if (this.audience === 'recruiter' && this.pickedCompany) return 'Get it for ' + this.pickedCompany.name
         return 'Upgrade'
       },
 
@@ -83,13 +99,16 @@
           } else {
             const method = await Inthes.pay(plan.price_label || Inthes.rupees(plan.price_paise))
             if (!method) { this.busy = ''; return }
-            const res = await Inthes.api('/payments/orders', { method: 'POST', body: { audience, plan_id: plan.id, method } })
+            const body = { audience, plan_id: plan.id, method }
+            if (audience === 'recruiter' && this.company) body.organisation_id = this.company
+            const res = await Inthes.api('/payments/orders', { method: 'POST', body })
             const order = res.data?.order || res.data
             if (!order?.id) throw new Error('Could not start the payment. Please try again.')
             await Inthes.confirmOrder(order.id, res.data?.checkout)
           }
           await this.load()
-          Inthes.toast(plan.is_free ? 'You are on the Free plan' : `${plan.name} plan activated`)
+          Inthes.toast(plan.is_free ? 'You are on the Free plan'
+            : `${plan.name} plan activated` + (audience === 'recruiter' && this.pickedCompany ? ` for ${this.pickedCompany.name}` : ''))
         } catch (e) {
           Inthes.toast(e.message, !e.pending) // pending: processing, not failed
           this.load()

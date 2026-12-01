@@ -57,6 +57,18 @@
       {{-- Plan cards --}}
       <section>
         <p class="wa-section-title">Choose your plan</p>
+        {{-- Employer plans are per company: say which one this is for. --}}
+        <template x-if="audience === 'recruiter' && companies.length > 1">
+          <div class="mt-md flex flex-wrap items-center gap-sm rounded-card border-hair border-primary-line bg-primary-light px-lg py-md">
+            <span class="text-bodysm font-semibold text-primary-dark">Plan for company</span>
+            <select x-model="company" class="h-10 min-w-[200px] rounded-field border-hair border-hairline bg-surface px-md text-bodysm text-ink outline-none focus:border-primary">
+              <template x-for="c in companies" :key="c.id">
+                <option :value="c.id" x-text="c.name + (c.active_plan ? ' — plan till ' + c.active_plan.expires_label : '')" :selected="c.id === company"></option>
+              </template>
+            </select>
+            <span class="text-caption text-primary-dark">Each company needs its own plan to post jobs.</span>
+          </div>
+        </template>
         <template x-if="plans.length === 0">
           <div class="mt-lg">@include('site.ui.empty', ['icon' => 'crown', 'title' => 'No plans available right now', 'text' => 'Please check back later.'])</div>
         </template>
@@ -115,9 +127,20 @@
             </template>
             <template x-if="jobPlans">
               <ul class="space-y-sm text-bodysm">
-                <li class="flex items-center gap-sm" x-show="jobPlans.active_plan">
+                {{-- One line per company: plans are per company. --}}
+                <template x-for="c in companies" :key="c.id">
+                  <li class="flex items-center gap-sm">
+                    <span x-html="c.active_plan ? ICONS.checkCircle : ICONS.info" class="shrink-0 [&>svg]:h-4 [&>svg]:w-4"
+                          :class="c.active_plan ? 'text-success' : 'text-ink-muted'"></span>
+                    <span class="text-ink">
+                      <span class="font-semibold" x-text="c.name"></span>
+                      <span x-text="c.active_plan ? ' — ' + c.active_plan.name + ' plan till ' + c.active_plan.expires_label : ' — no plan'"></span>
+                    </span>
+                  </li>
+                </template>
+                <li class="flex items-center gap-sm" x-show="!companies.length && jobPlans.active_plan">
                   <span x-html="ICONS.checkCircle" class="shrink-0 text-success [&>svg]:h-4 [&>svg]:w-4"></span>
-                  <span class="text-ink"><span class="font-semibold" x-text="(jobPlans.active_plan?.name || jobPlans.plan?.name || 'Your') + ' plan active'"></span> — job posts until <span class="font-semibold" x-text="fmtDate(jobPlans.active_plan?.expires_at)"></span></span>
+                  <span class="text-ink"><span class="font-semibold" x-text="(jobPlans.active_plan?.name || 'Your') + ' plan active'"></span> — job posts until <span class="font-semibold" x-text="fmtDate(jobPlans.active_plan?.expires_at)"></span></span>
                 </li>
                 <li class="flex items-center gap-sm">
                   <span x-html="ICONS.award" class="shrink-0 text-primary [&>svg]:h-4 [&>svg]:w-4"></span>

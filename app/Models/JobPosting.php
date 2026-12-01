@@ -522,45 +522,46 @@ class JobPosting extends Model
     }
 
     /**
-     * A posting sent on the monthly plan goes inactive when the employer's
-     * plan runs out. A renewal carries it on: the plan's end is the latest
-     * end among the employer's monthly plans (a refund ends a plan now).
+     * A posting sent on a plan goes inactive when its company's plan runs
+     * out (plans are per company). A renewal carries it on: the plan's end
+     * is the latest end among the employer's plans for that company (or for
+     * any company — plans from before plans were per company). A refund ends
+     * a plan now.
      *
      * An admin who switches a posting back on after the plan ended takes it
      * off the plan's clock — its `reviewed_at` is then later than the end.
      */
     public static function expireWithEndedPlans(): int
     {
-        $ends = JobCredit::query()
-            ->where('tier', '!=', JobPlanCatalog::FREE)
-            ->whereNotNull('expires_at')
-            ->groupBy('user_id')
-            ->selectRaw('user_id, max(expires_at) as ends_at')
-            ->pluck('ends_at', 'user_id')
-            ->map(fn ($at) => \Illuminate\Support\Carbon::parse($at))
-            ->filter(fn ($at) => $at->isPast());
-
-        if ($ends->isEmpty()) {
+        $jobs = self::query()
+            ->whereIn('posting_status', [JobPostingStatus::Active, JobPostingStatus::Paused])
+            ->whereHas('credit', fn (Builder $c) => $c->where('tier', '!=', JobPlanCatalog::FREE)->whereNotNull('expires_at'))
+            ->get();
+        if ($jobs->isEmpty()) {
             return 0;
         }
 
+        $plans = JobCredit::query()
+            ->whereIn('user_id', $jobs->pluck('user_id')->unique())
+            ->where('tier', '!=', JobPlanCatalog::FREE)
+            ->whereNotNull('expires_at')
+            ->get(['user_id', 'organisation_id', 'expires_at'])
+            ->groupBy('user_id');
+
         $expired = 0;
-        self::query()
-            ->whereIn('posting_status', [JobPostingStatus::Active, JobPostingStatus::Paused])
-            ->whereIn('user_id', $ends->keys())
-            ->whereHas('credit', fn (Builder $c) => $c->where('tier', '!=', JobPlanCatalog::FREE)->whereNotNull('expires_at'))
-            ->get()
-            ->each(function (self $job) use ($ends, &$expired) {
-                $end = $ends[$job->user_id];
-                if (($job->reviewed_at ?? $job->posted_at)?->gt($end)) {
-                    return;
-                }
-                $job->forceFill([
-                    'posting_status' => JobPostingStatus::Expired,
-                    'expires_at' => $job->expires_at !== null && $job->expires_at->lt($end) ? $job->expires_at : $end,
-                ])->save();
-                $expired++;
-            });
+        foreach ($jobs as $job) {
+            $end = ($plans[$job->user_id] ?? collect())
+                ->filter(fn (JobCredit $c) => $c->coversOrganisation($job->organisation_id))
+                ->max('expires_at');
+            if ($end === null || $end->isFuture() || ($job->reviewed_at ?? $job->posted_at)?->gt($end)) {
+                continue;
+            }
+            $job->forceFill([
+                'posting_status' => JobPostingStatus::Expired,
+                'expires_at' => $job->expires_at !== null && $job->expires_at->lt($end) ? $job->expires_at : $end,
+            ])->save();
+            $expired++;
+        }
 
         return $expired;
     }

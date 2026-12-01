@@ -35,7 +35,8 @@ document.addEventListener('alpine:init', () => {
       try {
         const [jobs, orgs, plans] = await Promise.all([
           Emp.loadMine(), Emp.loadOrgs().catch(() => []),
-          Inthes.api('/recruiter/job-plans').then((r) => r.data || null),
+          // Plans are per company: what posts this job's company.
+          Inthes.api('/recruiter/job-plans?job_id=' + encodeURIComponent(this.jobId)).then((r) => r.data || null),
         ])
         const job = jobs.find((j) => j.id === this.jobId)
         if (!job) { this.loadError = 'This posting is no longer available.'; this.loading = false; return }

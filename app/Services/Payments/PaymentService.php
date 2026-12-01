@@ -66,7 +66,7 @@ class PaymentService
 
         // Nothing to buy while a plan is running or a free post is left —
         // the posting is sent with that instead (use-credit).
-        if ($this->jobPlans->usableCredits($user)->isNotEmpty()) {
+        if ($this->jobPlans->usableCredits($user, $job->organisation_id)->isNotEmpty()) {
             throw ValidationException::withMessages([
                 'plan' => ['Your plan already covers this job post — submit it without paying.'],
             ])->status(422);
@@ -84,6 +84,9 @@ class PaymentService
                 'job_posting_id' => $job->id,
                 'plan_name' => $this->jobPlans->label($tier, $reach, $quantity),
                 'plan_days' => $this->jobPlans->planOnSale($tier)?->days,
+                // Plans are per company: this one is for the job's company.
+                'organisation_id' => $job->organisation_id,
+                'organisation' => $job->organisationRecord?->name ?? $job->organisation,
             ],
             'amount_paise' => $amount,
             'method' => $method,
@@ -126,8 +129,14 @@ class PaymentService
         NotificationAudience $audience,
         array $plan,
         PaymentMethod $method,
+        ?\App\Models\Organisation $organisation = null,
     ): PaymentOrder {
         $amount = (int) ($plan['price_paise'] ?? 0);
+        // An employer plan is for one company (see JobPlanCatalog).
+        $meta = PaymentOrder::snapshot($plan) + ($organisation === null ? [] : [
+            'organisation_id' => $organisation->id,
+            'organisation' => $organisation->name,
+        ]);
 
 
         if ($amount <= 0) {
@@ -159,7 +168,7 @@ class PaymentService
         if ($existing !== null) {
             $existing->fill([
                 'plan_id' => $plan['id'],
-                'meta' => PaymentOrder::snapshot($plan),
+                'meta' => $meta,
                 'amount_paise' => $amount,
                 'method' => $method,
                 'gateway' => $this->gateway->name(),
@@ -172,7 +181,7 @@ class PaymentService
             'user_id' => $user->id,
             'audience' => $audience->value,
             'plan_id' => $plan['id'],
-            'meta' => PaymentOrder::snapshot($plan),
+            'meta' => $meta,
             'amount_paise' => $amount,
             'currency' => 'INR',
             'method' => $method,
@@ -351,7 +360,13 @@ class PaymentService
         $plan = Plan::byCode((string) (($order->meta ?? [])['tier'] ?? $order->plan_id))
             ?? Plan::byCode(PlanSettings::RECRUITER_PAID);
 
-        $credit = $this->jobPlans->grantPlan($user, $plan, $order->id);
+        // For the company the order names; none (an older order) = any.
+        $organisationId = ($order->meta ?? [])['organisation_id'] ?? null;
+        $organisationId = $organisationId !== null && $user->organisations()->whereKey($organisationId)->exists()
+            ? (int) $organisationId
+            : null;
+
+        $credit = $this->jobPlans->grantPlan($user, $plan, $order->id, $organisationId);
         if ($credit->expires_at !== null) {
             $this->recordPeriod($order, $credit->expires_at, $plan->days);
         }

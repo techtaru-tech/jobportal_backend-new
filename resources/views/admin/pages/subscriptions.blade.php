@@ -115,6 +115,7 @@
                   </td>
                   <td class="px-lg py-sm align-middle text-bodysm text-ink">
                     <span x-text="o.plan_name"></span>
+                    <span x-show="o.organisation" class="block text-caption text-ink-muted" x-text="'For ' + o.organisation"></span>
                     <span class="text-caption text-ink-muted" x-show="o.plan_days" x-text="' · ' + o.plan_days + ' days'"></span>
                   </td>
                   <td class="px-lg py-sm align-middle text-caption text-ink-secondary whitespace-nowrap"

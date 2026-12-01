@@ -54,21 +54,21 @@ class JobController extends ApiController
     {
         $asDraft = $request->boolean('save_as_draft');
 
-        // Straight to review needs a free post or a running plan; without
-        // one the posting is not created at all.
-        $credit = null;
-        if (! $asDraft) {
-            $credit = $this->jobPlans->usableCredits($request->user())->first();
-            if (! $credit instanceof JobCredit) {
-                throw ValidationException::withMessages([
-                    'plan' => [$this->planRequiredMessage()],
-                ])->status(422);
-            }
-        }
-
         $validated = $this->validated($request);
         $organisation = $this->ownedOrganisation($request, $validated['organisation_id']);
         unset($validated['organisation_id']);
+
+        // Straight to review needs a free post or a plan running for this
+        // company; without one the posting is not created at all.
+        $credit = null;
+        if (! $asDraft) {
+            $credit = $this->jobPlans->usableCredits($request->user(), $organisation->id)->first();
+            if (! $credit instanceof JobCredit) {
+                throw ValidationException::withMessages([
+                    'plan' => [$this->planRequiredMessage($this->companyIfSeveral($request, $organisation->name))],
+                ])->status(422);
+            }
+        }
 
         $job = $request->user()->jobPostings()->make($validated + [
             'organisation_id' => $organisation->id,
@@ -105,12 +105,22 @@ class JobController extends ApiController
         );
     }
 
+    /** The company's name, for an employer with more than one (plans are per company). */
+    private function companyIfSeveral(Request $request, ?string $company): ?string
+    {
+        return $request->user()->organisations()->count() > 1 ? $company : null;
+    }
+
     /** Said wherever a posting needs the paid plan. */
-    private function planRequiredMessage(): string
+    private function planRequiredMessage(?string $company = null): string
     {
         $plans = $this->jobPlans->plans();
         if ($plans->isEmpty()) {
             return "You've used your free job post. No plan is on sale right now — please try again later.";
+        }
+        if ($company !== null) {
+            return "{$company} has no plan running. Plans are per company — choose a plan for {$company} to post this job (from "
+                .JobPlanCatalog::rupees($plans->min('price_paise')).' incl. GST).';
         }
         if ($plans->count() === 1) {
             $plan = $plans->first();
@@ -148,6 +158,13 @@ class JobController extends ApiController
 
         if (array_key_exists('organisation_id', $validated)) {
             $organisation = $this->ownedOrganisation($request, $validated['organisation_id']);
+            // A post paid on one company's plan stays with that company.
+            $planCompany = $job->credit?->organisation_id;
+            if ($planCompany !== null && $planCompany !== $organisation->id) {
+                throw ValidationException::withMessages([
+                    'organisation_id' => ["This job was posted on {$job->organisation}'s plan, so it can't be moved to another company."],
+                ])->status(422);
+            }
             $validated['organisation_id'] = $organisation->id;
             $validated['organisation'] = $organisation->name;
         }
@@ -226,7 +243,16 @@ class JobController extends ApiController
     /** GET /recruiter/job-plans — tiers, reaches, the price grid and postings left. */
     public function plans(Request $request): JsonResponse
     {
-        return ApiResponse::data($this->jobPlans->toApi($request->user()));
+        // Plans are per company: for a job (`job_id`) or a company
+        // (`organisation_id`), only the credits that post its jobs.
+        $organisationId = null;
+        if ($jobId = (string) $request->query('job_id', '')) {
+            $organisationId = $this->findOwned($request, $jobId)->organisation_id;
+        } elseif ($orgId = (string) $request->query('organisation_id', '')) {
+            $organisationId = $this->ownedOrganisation($request, $orgId)->id;
+        }
+
+        return ApiResponse::data($this->jobPlans->toApi($request->user(), $organisationId));
     }
 
     /**
@@ -241,14 +267,15 @@ class JobController extends ApiController
             'credit_id' => ['nullable', 'integer'],
         ]);
 
-        $credits = $this->jobPlans->usableCredits($request->user());
-        $credit = isset($validated['credit_id'])
-            ? $credits->firstWhere('id', (int) $validated['credit_id'])
-            : $credits->first();
+        // Only what posts this job's company; a credit for another company
+        // (an older app may offer it) falls back to one that does.
+        $credits = $this->jobPlans->usableCredits($request->user(), $job->organisation_id);
+        $credit = (isset($validated['credit_id']) ? $credits->firstWhere('id', (int) $validated['credit_id']) : null)
+            ?? $credits->first();
 
         if (! $credit instanceof JobCredit) {
             throw ValidationException::withMessages([
-                'plan' => [$this->planRequiredMessage()],
+                'plan' => [$this->planRequiredMessage($this->companyIfSeveral($request, $job->organisationRecord?->name ?? $job->organisation))],
             ])->status(422);
         }
 

@@ -162,7 +162,10 @@
               <span class="block" x-text="row.user.phone || \'—\'"></span>
               <span class="block text-caption text-ink-muted" x-text="row.audience === \'recruiter\' ? \'Employer\' : \'Job seeker\'"></span>
             </td>
-            <td class="px-lg py-md align-middle text-bodysm text-ink" x-text="row.plan_name"></td>
+            <td class="px-lg py-md align-middle text-bodysm text-ink">
+              <span class="block" x-text="row.plan_name"></span>
+              <span x-show="row.organisation" class="block text-caption text-ink-muted" x-text="\'For \' + row.organisation"></span>
+            </td>
             <td class="px-lg py-md align-middle text-right text-bodysm font-semibold tabular-nums text-ink" x-text="row.amount_label"></td>
             <td class="px-lg py-md align-middle">
               <span class="inline-flex items-center rounded-field px-md py-[5px] text-tag whitespace-nowrap" :class="payStatusTone(row.status)" x-text="row.status_label"></span>

@@ -120,6 +120,7 @@ class PaymentOrder extends Model
             'method' => $this->method?->value,
             'status' => $this->status->value,
             'status_label' => $this->status->label(),
+            'organisation' => ($this->meta ?? [])['organisation'] ?? null,
             'gateway' => $this->gateway,
             'gateway_ref' => $this->gateway_ref,
             'failure_reason' => $this->failure_reason,
