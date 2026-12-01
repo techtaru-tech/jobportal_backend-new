@@ -88,8 +88,8 @@
       'head' => '
         <th scope="col" class="whitespace-nowrap border-b border-hairline px-lg py-md text-kicker text-ink-muted">PERSON</th>
         <th scope="col" class="whitespace-nowrap border-b border-hairline px-lg py-md text-kicker text-ink-muted">SIGNED UP AS</th>
-        <th scope="col" class="whitespace-nowrap border-b border-hairline px-lg py-md text-kicker text-ink-muted hidden lg:table-cell">CANDIDATE</th>
-        <th scope="col" class="whitespace-nowrap border-b border-hairline px-lg py-md text-kicker text-ink-muted hidden lg:table-cell">RECRUITER</th>
+        <th scope="col" class="whitespace-nowrap border-b border-hairline px-lg py-md text-kicker text-ink-muted hidden lg:table-cell">JOB SEEKER</th>
+        <th scope="col" class="whitespace-nowrap border-b border-hairline px-lg py-md text-kicker text-ink-muted hidden lg:table-cell">EMPLOYER</th>
         <th scope="col" class="whitespace-nowrap border-b border-hairline px-lg py-md text-kicker text-ink-muted text-right">JOINED</th>',
 
       'body' => '
@@ -101,26 +101,32 @@
               <div class="flex items-center gap-md">
                 <span aria-hidden="true" x-html="initials(row.name) || ICONS.users.replace(\'<svg\', \'<svg style=width:15px;height:15px\')" style="font-size:11.6px"
                       class="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-logo bg-primary-light font-semibold text-primary-dark"></span>
+                {{-- No name yet (a fresh sign-up): the phone is the name. --}}
                 <div class="min-w-0">
-                  <span class="block truncate font-semibold text-ink" x-text="row.name || \'—\'"></span>
-                  <span class="block truncate text-caption text-ink-muted" x-text="row.phone"></span>
+                  <span class="block truncate font-semibold text-ink" x-text="row.name || row.phone"></span>
+                  <span class="block truncate text-caption text-ink-muted" x-text="row.name ? row.phone : \'No name yet\'"></span>
                 </div>
               </div>
             </td>
             <td class="px-lg py-md align-middle text-bodysm text-ink">
-              <span class="inline-flex items-center rounded-field px-md py-[5px] text-tag whitespace-nowrap bg-surface-muted text-ink-secondary" x-text="row.signed_up_as"></span>
+              <span class="inline-flex items-center rounded-field px-md py-[5px] text-tag whitespace-nowrap bg-surface-muted text-ink-secondary" x-text="row.signed_up_as === \'recruiter\' ? \'Employer\' : \'Job seeker\'"></span>
             </td>
             <td class="px-lg py-md align-middle text-bodysm text-ink hidden lg:table-cell">
-              <span class="text-caption text-ink-secondary tabular-nums">
-                <span x-text="row.candidate.profile_strength + \'% strength\'"></span> ·
-                <span x-text="row.candidate.applications + \' applied\'"></span>
-              </span>
+              <template x-if="row.signed_up_as === \'candidate\'">
+                <span class="text-caption text-ink-secondary tabular-nums">
+                  <span x-text="row.candidate.profile_strength + \'% profile\'"></span> ·
+                  <span x-text="row.candidate.applications + \' applied\'"></span>
+                </span>
+              </template>
+              <template x-if="row.signed_up_as !== \'candidate\'">
+                <span class="text-ink-muted">—</span>
+              </template>
             </td>
             <td class="px-lg py-md align-middle text-bodysm text-ink hidden lg:table-cell">
               <template x-if="row.recruiter.is_active">
                 <span class="text-caption text-ink-secondary tabular-nums">
-                  <span x-text="row.recruiter.jobs + \' jobs\'"></span> ·
-                  <span x-text="row.recruiter.organisations + \' employers\'"></span>
+                  <span x-text="row.recruiter.jobs + (row.recruiter.jobs === 1 ? \' job\' : \' jobs\')"></span> ·
+                  <span x-text="row.recruiter.organisations + (row.recruiter.organisations === 1 ? \' company\' : \' companies\')"></span>
                 </span>
               </template>
               <template x-if="!row.recruiter.is_active">

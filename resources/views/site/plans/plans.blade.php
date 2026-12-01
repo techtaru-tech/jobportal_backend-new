@@ -117,7 +117,7 @@
               <ul class="space-y-sm text-bodysm">
                 <li class="flex items-center gap-sm" x-show="jobPlans.active_plan">
                   <span x-html="ICONS.checkCircle" class="shrink-0 text-success [&>svg]:h-4 [&>svg]:w-4"></span>
-                  <span class="text-ink"><span class="font-semibold" x-text="(jobPlans.plan?.name || 'Monthly') + ' plan active'"></span> — unlimited job posts until <span class="font-semibold" x-text="fmtDate(jobPlans.active_plan?.expires_at)"></span></span>
+                  <span class="text-ink"><span class="font-semibold" x-text="(jobPlans.active_plan?.name || jobPlans.plan?.name || 'Your') + ' plan active'"></span> — job posts until <span class="font-semibold" x-text="fmtDate(jobPlans.active_plan?.expires_at)"></span></span>
                 </li>
                 <li class="flex items-center gap-sm">
                   <span x-html="ICONS.award" class="shrink-0 text-primary [&>svg]:h-4 [&>svg]:w-4"></span>

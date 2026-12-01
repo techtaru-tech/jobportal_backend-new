@@ -5,11 +5,11 @@
 @section('employer_key', 'dashboard')
 
 @php
-  // The plan teaser: the free posts and the one plan, as set in Admin → Plans
-  // & pricing, read server-side so a signed-out visitor sees real prices.
+  // The plan teaser: the free posts and the plans on sale, as set in Admin →
+  // Plans & pricing, read server-side so a signed-out visitor sees real prices.
   $recruiterPlans = \App\Services\PlanSettings::recruiterPlans();
   $freePlan = collect($recruiterPlans)->firstWhere('is_free', true);
-  $paidPlan = collect($recruiterPlans)->firstWhere('is_free', false);
+  $paidPlans = collect($recruiterPlans)->where('is_free', false)->values()->all();
   $freeJobs = \App\Services\PlanSettings::int('recruiter_free_jobs');
 @endphp
 
@@ -56,20 +56,20 @@
         <h2 class="text-h2 text-ink">Simple pricing</h2>
         <p class="mt-xs text-bodysm text-ink-secondary">
           @if ($freeJobs > 0)
-            Your first {{ $freeJobs === 1 ? 'job post is' : $freeJobs.' job posts are' }} free. After that, one plan with unlimited job posts.
+            Your first {{ $freeJobs === 1 ? 'job post is' : $freeJobs.' job posts are' }} free. After that, {{ count($paidPlans) > 1 ? 'choose a plan.' : 'one simple plan.' }}
           @else
-            One plan with unlimited job posts.
+            {{ count($paidPlans) > 1 ? 'Choose the plan that fits your hiring.' : 'One simple plan.' }}
           @endif
         </p>
       </div>
     </div>
-    <div class="grid gap-md md:grid-cols-2">
-      @foreach ([$freePlan, $paidPlan] as $plan)
+    <div class="grid gap-md md:grid-cols-2 {{ count($paidPlans) > 1 ? 'xl:grid-cols-3' : '' }}">
+      @foreach (array_merge([$freePlan], $paidPlans) as $plan)
         @continue(! $plan)
         <div class="relative flex flex-col rounded-card border-hair bg-surface p-xl shadow-card {{ $plan['is_free'] ? 'border-hairline' : 'border-primary ring-1 ring-primary' }}">
-          @unless ($plan['is_free'])
-            <span class="absolute -top-[11px] left-xl rounded-full bg-primary px-md py-[3px] text-[10.5px] font-bold tracking-[0.6px] text-ink-onPrimary">UNLIMITED JOB POSTS</span>
-          @endunless
+          @if (! $plan['is_free'] && ($plan['is_popular'] ?? false))
+            <span class="absolute -top-[11px] left-xl rounded-full bg-primary px-md py-[3px] text-[10.5px] font-bold tracking-[0.6px] text-ink-onPrimary">POPULAR</span>
+          @endif
           <p class="text-h4 text-ink">{{ $plan['name'] }}</p>
           <p class="mt-sm flex flex-wrap items-baseline gap-sm">
             <span class="text-[28px] font-bold leading-none text-ink">{{ $plan['is_free'] ? '₹0' : $plan['price_label'] }}</span>

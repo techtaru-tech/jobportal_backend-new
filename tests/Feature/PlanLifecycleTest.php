@@ -55,7 +55,7 @@ class PlanLifecycleTest extends TestCase
         $this->actingAsRecruiter();
 
         $plan = collect($this->getJson("{$this->api}/recruiter/job-plans")->assertOk()->json('data.tiers'))
-            ->firstWhere('id', 'monthly');
+            ->firstWhere('id', 'recruiter_monthly');
 
         $this->assertSame(45, $plan['live_days']);
         $this->assertContains('Each job stays live for 45 days', $plan['features']);

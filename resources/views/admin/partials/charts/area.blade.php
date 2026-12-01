@@ -16,7 +16,7 @@
   <div class="absolute inset-0 left-[34px]" x-html="areaSvg()"></div>
 
   {{-- Y-axis tick labels, laid over the plot rather than inside a stretched SVG. --}}
-  <template x-for="tick in areaChart().yTicks" :key="tick.value">
+  <template x-for="(tick, ti) in areaChart().yTicks" :key="ti">
     <span class="pointer-events-none absolute left-0 -translate-y-1/2 text-[11px] tabular-nums text-ink-muted"
           :style="`top:${tick.y}%`" x-text="tick.value"></span>
   </template>
@@ -51,7 +51,7 @@
 
 {{-- X-axis labels, thinned so they never collide (Recharts' `minTickGap`). --}}
 <div class="mt-sm flex justify-between pl-[34px] text-[11px] text-ink-muted">
-  <template x-for="label in areaChart().xLabels" :key="label">
+  <template x-for="(label, li) in areaChart().xLabels" :key="li">
     <span x-text="label"></span>
   </template>
 </div>

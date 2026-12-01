@@ -532,7 +532,7 @@ class JobPosting extends Model
     public static function expireWithEndedPlans(): int
     {
         $ends = JobCredit::query()
-            ->where('tier', JobPlanCatalog::MONTHLY)
+            ->where('tier', '!=', JobPlanCatalog::FREE)
             ->whereNotNull('expires_at')
             ->groupBy('user_id')
             ->selectRaw('user_id, max(expires_at) as ends_at')
@@ -548,7 +548,7 @@ class JobPosting extends Model
         self::query()
             ->whereIn('posting_status', [JobPostingStatus::Active, JobPostingStatus::Paused])
             ->whereIn('user_id', $ends->keys())
-            ->whereHas('credit', fn (Builder $c) => $c->where('tier', JobPlanCatalog::MONTHLY))
+            ->whereHas('credit', fn (Builder $c) => $c->where('tier', '!=', JobPlanCatalog::FREE)->whereNotNull('expires_at'))
             ->get()
             ->each(function (self $job) use ($ends, &$expired) {
                 $end = $ends[$job->user_id];

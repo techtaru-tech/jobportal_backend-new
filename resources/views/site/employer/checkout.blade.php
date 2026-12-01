@@ -57,29 +57,37 @@
             </div>
           </template>
 
-          {{-- the plan --}}
-          <template x-if="plan && planTier">
-            <section class="relative rounded-card border-hair border-primary bg-surface p-lg shadow-card ring-1 ring-primary">
-              <span class="absolute -top-[10px] left-lg rounded-full bg-primary px-md py-[2px] text-[10px] font-bold tracking-[0.6px] text-ink-onPrimary">UNLIMITED JOB POSTS</span>
+          {{-- the plans: one card each, the picked one outlined --}}
+          <template x-for="p in planList" :key="p.id">
+            <button type="button" @click="tier = p.id"
+                    :class="plan && plan.id === p.id ? 'border-primary ring-1 ring-primary' : 'border-hairline hover:border-hairline-strong'"
+                    class="relative mb-md block w-full rounded-card border-hair bg-surface p-lg text-left shadow-card transition-colors">
+              <span x-show="p.is_popular" class="absolute -top-[10px] left-lg rounded-full bg-primary px-md py-[2px] text-[10px] font-bold tracking-[0.6px] text-ink-onPrimary">POPULAR</span>
               <div class="flex flex-wrap items-end justify-between gap-md">
-                <div>
-                  <p class="text-h4 text-ink" x-text="plan.name + ' plan'"></p>
-                  <p class="mt-xs text-bodysm text-ink-secondary" x-text="'Post as many jobs as you need for ' + plan.days + ' days'"></p>
+                <div class="flex items-start gap-sm">
+                  <span class="mt-[5px] inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-2"
+                        :class="plan && plan.id === p.id ? 'border-primary' : 'border-hairline-strong'">
+                    <span x-show="plan && plan.id === p.id" class="h-[8px] w-[8px] rounded-full bg-primary"></span>
+                  </span>
+                  <div>
+                    <p class="text-h4 text-ink" x-text="p.name + ' plan'"></p>
+                    <p class="mt-xs text-bodysm text-ink-secondary" x-text="postsText(p) + ' for ' + p.days + ' days'"></p>
+                  </div>
                 </div>
                 <div class="text-right">
-                  <span class="text-[30px] font-bold leading-none text-ink" x-text="rupees(plan.price_paise)"></span>
-                  <span class="block text-caption text-ink-secondary" x-text="'for ' + plan.days + ' days · incl. GST'"></span>
+                  <span class="text-[30px] font-bold leading-none text-ink" x-text="rupees(p.price_paise)"></span>
+                  <span class="block text-caption text-ink-secondary" x-text="'for ' + p.days + ' days · incl. GST'"></span>
                 </div>
               </div>
-              <ul class="mt-md grid gap-[6px] border-t border-hairline-divider pt-md sm:grid-cols-2">
-                <template x-for="feat in planTier.features" :key="feat">
+              <ul class="mt-md grid gap-[6px] border-t border-hairline-divider pt-md sm:grid-cols-2" x-show="p.features && p.features.length">
+                <template x-for="feat in (p.features || [])" :key="feat">
                   <li class="flex items-start gap-sm text-bodysm text-ink-secondary">
                     <span class="mt-[3px] shrink-0 text-success">@include('admin.partials.icon', ['name' => 'check', 'class' => 'h-[14px] w-[14px]'])</span>
                     <span x-text="feat"></span>
                   </li>
                 </template>
               </ul>
-            </section>
+            </button>
           </template>
         </div>
 
@@ -104,7 +112,7 @@
               <p class="wa-section-title">Order summary</p>
               <dl class="mt-md space-y-sm text-bodysm">
                 <div class="flex justify-between gap-md"><dt class="text-ink-secondary">Plan</dt><dd class="font-semibold text-ink" x-text="plan ? plan.name + ' · ' + plan.days + ' days' : ''"></dd></div>
-                <div class="flex justify-between gap-md"><dt class="text-ink-secondary">Job posts</dt><dd class="text-ink">Unlimited</dd></div>
+                <div class="flex justify-between gap-md"><dt class="text-ink-secondary">Job posts</dt><dd class="text-ink" x-text="postsText(plan)"></dd></div>
                 <div class="flex justify-between gap-md"><dt class="text-ink-secondary">GST</dt><dd class="text-ink">Included</dd></div>
               </dl>
               <div class="mt-md flex items-baseline justify-between border-t border-hairline-divider pt-md">

@@ -250,7 +250,12 @@
       jobStages: [],
       /** Post a Job ▸ Choose plan — the price grid an operator edits. */
       // Plans & pricing: every price, free limit and duration (PlanSettings).
-      pricing: { form: null, preview: null, busy: false, saving: false },
+      pricing: { form: null, plans: { recruiter: [], jobSeeker: [] }, preview: null, busy: false, saving: false,
+                 edit: null, editSaving: false, rowBusy: null },
+      planSides: [
+        { key: 'recruiter', title: 'EMPLOYER PLANS', hint: 'Bought to post jobs after the free job posts.' },
+        { key: 'jobSeeker', title: 'JOB SEEKER PLANS', hint: 'Bought to apply after the free applications.' },
+      ],
       jobStatusPick: '',
       jobExpiryPick: '',
 
@@ -1033,34 +1038,96 @@
         const p = this.pricing
         p.busy = true
         this.api('/admin/plans')
-          .then((res) => { p.form = res.data.form; p.preview = res.data.preview })
+          .then((res) => this._setPricing(res.data))
           .catch((e) => this.showToast(e.message, true))
           .finally(() => { p.busy = false })
       },
 
-      /** One line saying what users will get, from the form as typed. */
-      pricingSummary(side) {
-        const f = this.pricing.form
-        if (!f) return ''
-        const money = (n) => '₹' + (Number(n) || 0).toLocaleString('en-IN')
-        const n = (k, one, many) => { const v = Number(f[k]) || 0; return v + ' ' + (v === 1 ? one : many) }
-        if (side === 'recruiter') {
-          return (Number(f.recruiter_free_jobs) ? n('recruiter_free_jobs', 'free job post', 'free job posts') + ', then ' : '')
-            + money(f.recruiter_price) + ' (incl. GST) for unlimited job posts for ' + (f.recruiter_days || 0) + ' days.'
-        }
-        return (Number(f.seeker_free_applications) ? n('seeker_free_applications', 'free application', 'free applications') + ', then ' : '')
-          + money(f.seeker_price) + ' (incl. GST) for unlimited applications for ' + (f.seeker_days || 0) + ' days'
-          + (f.seeker_includes_resume ? ', watermark-free resume included.' : '. Resume ' + money(f.resume_price) + ' separately.')
+      _setPricing(data) {
+        const p = this.pricing
+        p.form = data.form
+        p.plans = data.plans || { recruiter: [], jobSeeker: [] }
+        p.preview = data.preview
       },
 
+      /** The free limits, job live days and resume price. */
       savePricing() {
         const p = this.pricing
         if (p.saving || !p.form) return
         p.saving = true
         this.api('/admin/plans', { method: 'PUT', body: p.form })
-          .then((res) => { p.form = res.data.form; p.preview = res.data.preview; this.showToast(res.message || 'Saved.') })
+          .then((res) => { this._setPricing(res.data); this.showToast(res.message || 'Saved.') })
           .catch((e) => this.showToast(e.message, true))
           .finally(() => { p.saving = false })
+      },
+
+      /** Opens the plan form: a new plan on [audience], or [plan] to edit. */
+      openPlanEditor(audience, plan = null) {
+        const side = this.pricing.plans[audience] || []
+        this.pricing.edit = plan
+          ? {
+              id: plan.id, audience, name: plan.name, price: plan.price, days: plan.days,
+              unlimited: plan.job_posts == null, job_posts: plan.job_posts || 5,
+              includes_resume: !!plan.includes_resume, featuresText: (plan.features || []).join('\n'),
+              is_active: !!plan.is_active, is_popular: !!plan.is_popular, sort_order: plan.sort_order,
+            }
+          : {
+              id: null, audience, name: '', price: null, days: 30, unlimited: true, job_posts: 5,
+              includes_resume: false, featuresText: '', is_active: true, is_popular: false,
+              sort_order: side.reduce((m, x) => Math.max(m, x.sort_order || 0), 0) + 1,
+            }
+      },
+
+      /** One line saying what buyers get, from the form as typed. */
+      planEditorSummary() {
+        const e = this.pricing.edit
+        if (!e) return ''
+        const price = '₹' + (Number(e.price) || 0).toLocaleString('en-IN')
+        const what = e.audience === 'recruiter'
+          ? (e.unlimited ? 'unlimited job posts' : (Number(e.job_posts) || 0) + ' job posts')
+          : 'unlimited job applications' + (e.includes_resume ? ' and the watermark-free resume' : '')
+        return (e.name || 'This plan') + ': ' + price + ' (incl. GST) for ' + what + ' for ' + (Number(e.days) || 0) + ' days.'
+          + (e.is_active ? '' : ' Not on sale until activated.')
+      },
+
+      savePlan() {
+        const p = this.pricing
+        const e = p.edit
+        if (!e || p.editSaving) return
+        const body = {
+          name: e.name, price: e.price, days: e.days,
+          features: (e.featuresText || '').split('\n').map((s) => s.trim()).filter(Boolean),
+          is_active: !!e.is_active, is_popular: !!e.is_popular, sort_order: Number(e.sort_order) || 0,
+        }
+        if (e.audience === 'recruiter') body.job_posts = e.unlimited ? null : (Number(e.job_posts) || null)
+        else body.includes_resume = !!e.includes_resume
+        if (!e.id) body.audience = e.audience
+        p.editSaving = true
+        this.api(e.id ? '/admin/plans/items/' + e.id : '/admin/plans/items', { method: e.id ? 'PATCH' : 'POST', body })
+          .then((res) => { this._setPricing(res.data); p.edit = null; this.showToast(res.message || 'Saved.') })
+          .catch((err) => this.showToast(err.message, true))
+          .finally(() => { p.editSaving = false })
+      },
+
+      togglePlanActive(plan) {
+        const p = this.pricing
+        if (p.rowBusy) return
+        if (plan.is_active && !confirm(`Deactivate the ${plan.name} plan?\n\nIt will no longer be sold. Whoever bought it keeps it until it ends.`)) return
+        p.rowBusy = plan.id
+        this.api('/admin/plans/items/' + plan.id, { method: 'PATCH', body: { is_active: !plan.is_active } })
+          .then((res) => { this._setPricing(res.data); this.showToast(res.message || 'Saved.') })
+          .catch((err) => this.showToast(err.message, true))
+          .finally(() => { p.rowBusy = null })
+      },
+
+      deletePlan(plan) {
+        const p = this.pricing
+        if (p.rowBusy || !confirm(`Delete the ${plan.name} plan? This cannot be undone.`)) return
+        p.rowBusy = plan.id
+        this.api('/admin/plans/items/' + plan.id, { method: 'DELETE' })
+          .then((res) => { this._setPricing(res.data); this.showToast(res.message || 'Deleted.') })
+          .catch((err) => this.showToast(err.message, true))
+          .finally(() => { p.rowBusy = null })
       },
 
       openJob(id) {

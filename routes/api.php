@@ -303,6 +303,9 @@ Route::prefix('v1')->group(function () {
                 Route::post('jobs/{jobId}/reject', [Admin\JobPostingController::class, 'reject']);
 
                 Route::put('plans', [Admin\PlanController::class, 'update']);
+                Route::post('plans/items', [Admin\PlanController::class, 'store']);
+                Route::patch('plans/items/{plan}', [Admin\PlanController::class, 'updatePlan'])->whereNumber('plan');
+                Route::delete('plans/items/{plan}', [Admin\PlanController::class, 'destroy'])->whereNumber('plan');
                 Route::post('payments/settings/test', [Admin\PaymentController::class, 'testConnection']);
                 Route::post('payments/{order}/refund', [Admin\PaymentController::class, 'refund'])->whereNumber('order');
 

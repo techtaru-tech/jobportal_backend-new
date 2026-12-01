@@ -9,6 +9,7 @@ use App\Enums\PaymentStatus;
 use App\Models\JobCredit;
 use App\Models\JobPosting;
 use App\Models\PaymentOrder;
+use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Services\JobPlanCatalog;
@@ -82,7 +83,7 @@ class PaymentService
                 'quantity' => $quantity,
                 'job_posting_id' => $job->id,
                 'plan_name' => $this->jobPlans->label($tier, $reach, $quantity),
-                'plan_days' => PlanSettings::int('recruiter_days'),
+                'plan_days' => $this->jobPlans->planOnSale($tier)?->days,
             ],
             'amount_paise' => $amount,
             'method' => $method,
@@ -344,15 +345,21 @@ class PaymentService
      */
     private function activateRecruiterPlan(User $user, PaymentOrder $order): JobCredit
     {
-        $credit = $this->jobPlans->grantMonthly($user, $order->id);
+        // The plan bought: a job-plan order names it as its tier, a Plans
+        // page order as its plan id. Switched off since the order was opened
+        // still counts — it was on sale when they chose it.
+        $plan = Plan::byCode((string) (($order->meta ?? [])['tier'] ?? $order->plan_id))
+            ?? Plan::byCode(PlanSettings::RECRUITER_PAID);
+
+        $credit = $this->jobPlans->grantPlan($user, $plan, $order->id);
         if ($credit->expires_at !== null) {
-            $this->recordPeriod($order, $credit->expires_at, PlanSettings::int('recruiter_days'));
+            $this->recordPeriod($order, $credit->expires_at, $plan->days);
         }
 
         Subscription::updateOrCreate(
             ['user_id' => $user->id, 'audience' => NotificationAudience::Recruiter->value],
             [
-                'plan_id' => PlanSettings::RECRUITER_PAID,
+                'plan_id' => $plan->code,
                 'started_at' => now(),
                 'expires_at' => $credit->expires_at,
             ],
@@ -397,6 +404,13 @@ class PaymentService
         if ($plan === null) {
             throw ValidationException::withMessages([
                 'plan_id' => ['That plan is not available on this side of the app.'],
+            ])->status(422);
+        }
+
+        // Switched off in the panel: whoever has it keeps it, nobody new buys it.
+        if (! ($plan['is_active'] ?? true)) {
+            throw ValidationException::withMessages([
+                'plan_id' => ['That plan is no longer offered. Please choose another plan.'],
             ])->status(422);
         }
 

@@ -100,7 +100,7 @@ class SubscriptionService
                 // period and then read as free again.
                 'expires_at' => $isFree
                     ? null
-                    : $from->addDays(PlanSettings::paidDays($audience)),
+                    : $from->addDays(max(1, (int) ($plan['days'] ?? PlanSettings::paidDays($audience)))),
             ],
         );
     }

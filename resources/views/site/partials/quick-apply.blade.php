@@ -55,6 +55,17 @@
             <span class="mt-[1px] shrink-0 text-primary">@include('admin.partials.icon', ['name' => 'crown', 'class' => 'h-[18px] w-[18px]'])</span>
             <span x-text="$store.qa.planMessage"></span>
           </div>
+          {{-- More than one plan on sale: pick one. --}}
+          <div x-show="$store.qa.plans.length > 1" class="mt-lg flex flex-wrap gap-sm">
+            <template x-for="p in $store.qa.plans" :key="p.id">
+              <button type="button" @click="$store.qa.plan = p"
+                      :class="$store.qa.plan?.id === p.id ? 'border-primary bg-primary-light text-primary-dark ring-1 ring-primary' : 'border-hairline bg-surface text-ink hover:border-hairline-strong'"
+                      class="rounded-field border-hair px-md py-sm text-left text-bodysm transition-colors">
+                <span class="block font-semibold" x-text="p.name"></span>
+                <span class="block text-caption" x-text="p.price_label + ' · ' + p.days + ' days'"></span>
+              </button>
+            </template>
+          </div>
           <template x-if="$store.qa.plan">
             <div class="mt-lg rounded-card border-hair border-primary bg-surface p-lg ring-1 ring-primary">
               <div class="flex items-end justify-between gap-md">

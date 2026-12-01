@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Enums\JobPostingStatus;
+use App\Enums\NotificationAudience;
 use App\Models\JobCredit;
+use App\Models\Plan;
 use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
@@ -11,31 +13,34 @@ use Illuminate\Validation\ValidationException;
 /**
  * Post a Job ▸ Choose plan.
  *
- * One plan, managed in Admin → Plans & pricing (PlanSettings):
+ * Managed in Admin → Plans & pricing:
  *
  *  - every employer's first `recruiter_free_jobs` postings are free, for the
  *    life of the account (a `free` credit, created the first time it is
  *    needed);
- *  - after that, the monthly plan: one payment, unlimited postings until it
- *    lapses (a `monthly` credit with no practical ceiling and an expiry).
+ *  - after that, one of the employer plans on sale (`plans` rows): one
+ *    payment, unlimited or N postings until it lapses — a credit whose
+ *    `tier` is the plan's code (the first plan's older credits say
+ *    `monthly`).
  *
- * Both are `job_credits` rows, so spending one is the same `useCredit` path
- * the per-posting packs used (paid flag, auto-approval, document hold,
- * refunds). The Basic / Silver / Gold packs are retired: an old unspent pack
- * stays usable until it runs out or lapses.
+ * Every kind is a `job_credits` row, so spending one is the same `useCredit`
+ * path (paid flag, auto-approval, document hold, refunds). The Basic /
+ * Silver / Gold packs are retired: an old unspent pack stays usable until it
+ * runs out or lapses.
  *
  * The API keeps the shape the clients already parse — tiers × reaches ×
- * quantities with a price grid and the usable credits — with a single cell.
+ * quantities with a price grid and the usable credits — one tier per plan.
  */
 class JobPlanCatalog
 {
+    /** The first employer plan's credits from before plans were rows. */
     public const MONTHLY = 'monthly';
 
     public const FREE = 'free';
 
     public const REACH = 'district';
 
-    /** A monthly credit's `total`: no practical ceiling. */
+    /** An unlimited plan credit's `total`: no practical ceiling. */
     public const UNLIMITED = 1_000_000;
 
     /** How long an approved posting stays live (any plan). */
@@ -44,25 +49,44 @@ class JobPlanCatalog
         return max(1, PlanSettings::int('job_live_days'));
     }
 
+    /** @return Collection<int, Plan> the employer plans on sale, in order */
+    public function plans(): Collection
+    {
+        return Plan::activeFor(NotificationAudience::Recruiter)->toBase();
+    }
+
+    /** The plan [$tier] names when it is on sale, else null. */
+    public function planOnSale(string $tier): ?Plan
+    {
+        $plan = Plan::byCode($tier);
+
+        return $plan !== null && $plan->isRecruiter() && $plan->is_active ? $plan : null;
+    }
+
+    /** The plan shown first: the popular one, else the first. */
+    public function headlinePlan(): ?Plan
+    {
+        $plans = $this->plans();
+
+        return $plans->firstWhere('is_popular', true) ?? $plans->first();
+    }
+
     public function tiers(): array
     {
-        $days = PlanSettings::int('recruiter_days');
-
-        return [
-            self::MONTHLY => [
-                'name' => (string) PlanSettings::get('recruiter_plan_name'),
-                'popular' => true,
+        return $this->plans()
+            ->mapWithKeys(fn (Plan $plan) => [$plan->code => [
+                'name' => $plan->name,
+                'popular' => $plan->is_popular,
                 'live_days' => self::liveDays(),
-                'days' => $days,
+                'days' => $plan->days,
+                'job_posts' => $plan->job_posts,
+                'unlimited' => $plan->isUnlimited(),
                 'gst_included' => true,
-                'features' => [
-                    "Unlimited job posts for {$days} days",
-                    'Each job stays live for '.self::liveDays().' days',
-                    'View, shortlist and chat with applicants',
-                    'Price includes GST',
-                ],
-            ],
-        ];
+                'price_paise' => $plan->price_paise,
+                'price_label' => self::rupees($plan->price_paise),
+                'features' => $plan->featureLines(),
+            ]])
+            ->all();
     }
 
     public function reaches(): array
@@ -85,42 +109,46 @@ class JobPlanCatalog
         return 1;
     }
 
-    public function pricePaise(): int
-    {
-        return PlanSettings::int('recruiter_price_paise');
-    }
-
-    /** [price, mrp] for the one cell; null for anything else. */
+    /** [price, mrp] for a plan on sale; null for anything else. */
     public function unitPrice(string $tier, string $reach, int $quantity): ?array
     {
-        return $tier === self::MONTHLY ? [$this->pricePaise(), null] : null;
+        $plan = $this->planOnSale($tier);
+
+        return $plan === null ? null : [$plan->price_paise, null];
     }
 
     public function requireTotal(string $tier, string $reach, int $quantity): int
     {
-        if ($tier !== self::MONTHLY) {
+        $plan = $this->planOnSale($tier);
+        if ($plan === null) {
             throw ValidationException::withMessages(['tier' => ['That plan is not available.']])->status(422);
         }
-        if ($this->pricePaise() <= 0) {
+        if ($plan->price_paise <= 0) {
             throw ValidationException::withMessages(['tier' => ['That plan has no price set yet.']])->status(422);
         }
 
-        // The monthly plan is bought once, whatever quantity an older client sends.
-        return $this->pricePaise();
+        // A plan is bought once, whatever quantity an older client sends.
+        return $plan->price_paise;
     }
 
     public function label(string $tier, string $reach, int $quantity): string
     {
-        return match ($tier) {
-            self::MONTHLY => PlanSettings::get('recruiter_plan_name').' plan · unlimited job posts',
-            self::FREE => $quantity === 1 ? 'Free job post' : "{$quantity} free job posts",
-            default => ucfirst($tier).' · '.$quantity.' '.($quantity === 1 ? 'posting' : 'postings'),
-        };
+        if ($tier === self::FREE) {
+            return $quantity === 1 ? 'Free job post' : "{$quantity} free job posts";
+        }
+
+        $plan = Plan::byCode($tier);
+        if ($plan !== null && $plan->isRecruiter()) {
+            return $plan->name.' plan · '.($plan->isUnlimited() ? 'unlimited job posts' : PlanSettings::count($plan->job_posts, 'job post'));
+        }
+
+        return ucfirst($tier).' · '.$quantity.' '.($quantity === 1 ? 'posting' : 'postings');
     }
 
     /**
-     * Credits this employer can spend now: an active monthly plan first, then
-     * any old pack, then the free post (kept for when no plan is running).
+     * Credits this employer can spend now: a running plan first (the one
+     * ending soonest), then any old pack, then the free post (kept for when
+     * no plan is running).
      */
     public function usableCredits(User $user): Collection
     {
@@ -129,20 +157,27 @@ class JobPlanCatalog
         return JobCredit::query()
             ->where('user_id', $user->id)
             ->usable()
-            ->orderByRaw('case when tier = ? then 0 when tier = ? then 2 else 1 end', [self::MONTHLY, self::FREE])
+            ->orderByRaw('case when tier = ? then 1 else 0 end', [self::FREE])
             ->orderByRaw('expires_at is null, expires_at asc')
             ->get();
     }
 
-    /** The monthly plan this employer has running, if any (the latest-ending one). */
-    public function activeMonthly(User $user): ?JobCredit
+    /** The plan this employer has running, if any (the latest-ending one). */
+    public function activePlanCredit(User $user): ?JobCredit
     {
         return JobCredit::query()
             ->where('user_id', $user->id)
-            ->where('tier', self::MONTHLY)
+            ->where('tier', '!=', self::FREE)
+            ->whereNotNull('expires_at')
             ->usable()
             ->orderByDesc('expires_at')
             ->first();
+    }
+
+    /** Older name for [activePlanCredit]. */
+    public function activeMonthly(User $user): ?JobCredit
+    {
+        return $this->activePlanCredit($user);
     }
 
     /**
@@ -190,31 +225,48 @@ class JobPlanCatalog
     }
 
     /**
-     * Starts (or extends) the monthly plan: unlimited postings for
-     * `recruiter_days` from now, or from the end of the plan already running.
+     * Starts [$plan]: its job posts (or unlimited) for its days. Bought again
+     * while the same plan is still running, the new period starts where the
+     * running one ends.
      */
-    public function grantMonthly(User $user, ?int $paymentOrderId): JobCredit
+    public function grantPlan(User $user, Plan $plan, ?int $paymentOrderId): JobCredit
     {
-        $running = $this->activeMonthly($user);
-        $from = $running?->expires_at?->isFuture() ? $running->expires_at->copy() : now();
+        $codes = array_merge([$plan->code], array_keys(array_filter(Plan::ALIASES, fn ($to) => $to === $plan->code)));
+        $running = JobCredit::query()
+            ->where('user_id', $user->id)
+            ->whereIn('tier', $codes)
+            ->whereNotNull('expires_at')
+            ->where('expires_at', '>', now())
+            ->orderByDesc('expires_at')
+            ->first();
+        $from = $running?->expires_at?->copy() ?? now();
 
         return JobCredit::create([
             'user_id' => $user->id,
             'payment_order_id' => $paymentOrderId,
-            'tier' => self::MONTHLY,
+            'tier' => $plan->code,
             'reach' => self::REACH,
-            'total' => self::UNLIMITED,
+            'total' => $plan->job_posts ?? self::UNLIMITED,
             'used' => 0,
-            'expires_at' => $from->addDays(max(1, PlanSettings::int('recruiter_days'))),
+            'expires_at' => $from->addDays(max(1, $plan->days)),
         ]);
+    }
+
+    /** Starts the first employer plan — what older call sites mean by "the plan". */
+    public function grantMonthly(User $user, ?int $paymentOrderId): JobCredit
+    {
+        $plan = Plan::byCode(PlanSettings::RECRUITER_PAID) ?? $this->headlinePlan();
+
+        return $this->grantPlan($user, $plan, $paymentOrderId);
     }
 
     public function toApi(?User $user = null): array
     {
-        $price = $this->pricePaise();
         $credits = $user === null ? collect() : $this->usableCredits($user);
-        $monthly = $user === null ? null : $this->activeMonthly($user);
+        $running = $user === null ? null : $this->activePlanCredit($user);
         $free = $credits->firstWhere('tier', self::FREE);
+        $plans = $this->plans();
+        $headline = $this->headlinePlan();
 
         return [
             'tiers' => collect($this->tiers())
@@ -227,56 +279,77 @@ class JobPlanCatalog
                 ->all(),
             'quantities' => $this->quantities(),
             'max_quantity' => $this->maxQuantity(),
-            'prices' => (object) [
-                self::MONTHLY => [self::REACH => ['1' => [
-                    'price_paise' => $price,
+            'prices' => (object) $plans
+                ->mapWithKeys(fn (Plan $plan) => [$plan->code => [self::REACH => ['1' => [
+                    'price_paise' => $plan->price_paise,
                     'mrp_paise' => null,
-                    'price_label' => self::rupees($price),
+                    'price_label' => self::rupees($plan->price_paise),
                     'mrp_label' => null,
                     'discount_percent' => 0,
-                ]]],
-            ],
+                ]]]])
+                ->all(),
             'credits' => $credits
                 ->map(fn (JobCredit $c) => [
                     'id' => $c->id,
                     'tier' => $c->tier,
                     'reach' => $c->reach,
                     'label' => $this->creditLabel($c),
-                    'unlimited' => $c->tier === self::MONTHLY,
-                    // Older clients print "N postings left": a monthly plan
-                    // reports a round number rather than a million.
-                    'remaining' => $c->tier === self::MONTHLY ? 999 : $c->remaining(),
+                    'unlimited' => $c->total >= self::UNLIMITED,
+                    // Older clients print "N postings left": an unlimited
+                    // plan reports a round number rather than a million.
+                    'remaining' => $c->total >= self::UNLIMITED ? 999 : $c->remaining(),
                     'expires_at' => $c->expires_at?->toIso8601String(),
                 ])
                 ->values()
                 ->all(),
 
-            // The plain summary the reworked screens read.
-            'plan' => [
-                'name' => (string) PlanSettings::get('recruiter_plan_name'),
-                'price_paise' => $price,
-                'price_label' => self::rupees($price),
-                'days' => PlanSettings::int('recruiter_days'),
-                'gst_included' => true,
-                'job_live_days' => self::liveDays(),
-            ],
+            // The headline plan, for screens that show one; `plans` has all.
+            'plan' => $headline === null ? null : $this->planSummary($headline),
+            'plans' => $plans->map(fn (Plan $plan) => $this->planSummary($plan))->values()->all(),
             'free_jobs' => PlanSettings::int('recruiter_free_jobs'),
             'free_jobs_left' => $free?->remaining() ?? 0,
-            'active_plan' => $monthly === null ? null : [
-                'credit_id' => $monthly->id,
-                'expires_at' => $monthly->expires_at?->toIso8601String(),
-                'expires_label' => $monthly->expires_at?->format('j M Y'),
+            'active_plan' => $running === null ? null : [
+                'credit_id' => $running->id,
+                'name' => Plan::byCode($running->tier)?->name,
+                'expires_at' => $running->expires_at?->toIso8601String(),
+                'expires_label' => $running->expires_at?->format('j M Y'),
             ],
+        ];
+    }
+
+    private function planSummary(Plan $plan): array
+    {
+        return [
+            'id' => $plan->code,
+            'name' => $plan->name,
+            'price_paise' => $plan->price_paise,
+            'price_label' => self::rupees($plan->price_paise),
+            'days' => $plan->days,
+            'job_posts' => $plan->job_posts,
+            'unlimited' => $plan->isUnlimited(),
+            'is_popular' => $plan->is_popular,
+            'gst_included' => true,
+            'job_live_days' => self::liveDays(),
+            'features' => $plan->featureLines(),
         ];
     }
 
     private function creditLabel(JobCredit $c): string
     {
-        return match ($c->tier) {
-            self::MONTHLY => PlanSettings::get('recruiter_plan_name').' plan · unlimited job posts till '.$c->expires_at?->format('j M Y'),
-            self::FREE => $c->remaining() === 1 ? 'Your free job post' : $c->remaining().' free job posts',
-            default => $this->label($c->tier, $c->reach, $c->remaining()),
-        };
+        if ($c->tier === self::FREE) {
+            return $c->remaining() === 1 ? 'Your free job post' : $c->remaining().' free job posts';
+        }
+
+        $plan = Plan::byCode($c->tier);
+        if ($plan !== null) {
+            $posts = $c->total >= self::UNLIMITED
+                ? 'unlimited job posts'
+                : PlanSettings::count($c->remaining(), 'job post').' left';
+
+            return $plan->name.' plan · '.$posts.' till '.$c->expires_at?->format('j M Y');
+        }
+
+        return $this->label($c->tier, $c->reach, $c->remaining());
     }
 
     public static function rupees(int $paise): string

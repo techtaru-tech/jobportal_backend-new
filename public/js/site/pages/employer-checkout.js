@@ -42,7 +42,8 @@ document.addEventListener('alpine:init', () => {
         this.job = job
         this.org = orgs.find((o) => o.id === job.organisation_id) || null
         this.plans = plans
-        this.tier = (plans?.tiers || [])[0]?.id || 'monthly'
+        const tiers = plans?.tiers || []
+        this.tier = (tiers.find((t) => t.popular) || tiers[0])?.id || ''
         // Already paid for: nothing to buy — show where it stands.
         if (!Emp.awaitingPayment(job)) this.submitted = job
       } catch (e) { this.loadError = e.message || "Couldn't load the plans. Check your connection and try again." }
@@ -50,12 +51,14 @@ document.addEventListener('alpine:init', () => {
     },
 
     get credits() { return (this.plans?.credits || []).filter((c) => c.remaining > 0) },
-    /** The one plan: unlimited job posts for `days` days (Admin → Plans & pricing). */
-    get plan() { return this.plans?.plan || null },
-    get planTier() { return (this.plans?.tiers || [])[0] || null },
+    /** Every plan on sale (Admin → Plans & pricing); [plan] is the one picked. */
+    get planList() { return this.plans?.plans || (this.plans?.plan ? [{ id: this.tier, ...this.plans.plan }] : []) },
+    get plan() { return this.planList.find((p) => p.id === this.tier) || this.planList[0] || null },
+    get planTier() { return (this.plans?.tiers || []).find((t) => t.id === this.plan?.id) || (this.plans?.tiers || [])[0] || null },
     get totalPaise() { return this.plan ? this.plan.price_paise : null },
+    postsText(p) { return p && p.job_posts ? p.job_posts + ' job post' + (p.job_posts === 1 ? '' : 's') : 'Unlimited job posts' },
     creditTitle(c) {
-      if (c.unlimited) return 'Your ' + (this.plan?.name || 'Monthly') + ' plan is active'
+      if (c.unlimited) return 'Your plan is active'
       if (c.tier === 'free') return c.remaining === 1 ? 'You have 1 free job post' : 'You have ' + c.remaining + ' free job posts'
       return 'You have ' + c.remaining + ' posting' + (c.remaining === 1 ? '' : 's') + ' left'
     },

@@ -73,6 +73,22 @@ abstract class TestCase extends BaseTestCase
     /** Admin → Plans & pricing, set for one test. */
     protected function setPlan(string $name, int|string|bool $value): void
     {
+        // The one-plan-per-side keys now live on each side's first plan row.
+        $planColumn = [
+            'recruiter_plan_name' => [\App\Services\PlanSettings::RECRUITER_PAID, 'name'],
+            'recruiter_price_paise' => [\App\Services\PlanSettings::RECRUITER_PAID, 'price_paise'],
+            'recruiter_days' => [\App\Services\PlanSettings::RECRUITER_PAID, 'days'],
+            'seeker_plan_name' => [\App\Services\PlanSettings::SEEKER_PAID, 'name'],
+            'seeker_price_paise' => [\App\Services\PlanSettings::SEEKER_PAID, 'price_paise'],
+            'seeker_days' => [\App\Services\PlanSettings::SEEKER_PAID, 'days'],
+            'seeker_includes_resume' => [\App\Services\PlanSettings::SEEKER_PAID, 'includes_resume'],
+        ][$name] ?? null;
+        if ($planColumn !== null) {
+            \App\Models\Plan::where('code', $planColumn[0])->update([$planColumn[1] => $value]);
+
+            return;
+        }
+
         \App\Models\AppSetting::put(
             \App\Services\PlanSettings::key($name),
             is_bool($value) ? ($value ? '1' : '0') : (string) $value,

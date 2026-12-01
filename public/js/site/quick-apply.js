@@ -263,6 +263,8 @@
       app: null,
       // The free applications are used up: the plan, offered in place.
       plan: null,
+      // Every job seeker plan on sale; [plan] is the one picked.
+      plans: [],
       planMessage: '',
 
       get dobMax() { return isoYearsAgo(16) },
@@ -353,8 +355,9 @@
         this.planMessage = message || 'Get a plan to keep applying.'
         try {
           const sub = (await Inthes.api('/subscription')).data
-          this.plan = (sub?.plans?.jobSeeker || []).find((p) => !p.is_free) || null
-        } catch (e) { this.plan = null }
+          this.plans = (sub?.plans?.jobSeeker || []).filter((p) => !p.is_free)
+          this.plan = this.plans.find((p) => p.is_popular) || this.plans[0] || null
+        } catch (e) { this.plans = []; this.plan = null }
         this.error = ''
         this.stage = 'plan'
       },

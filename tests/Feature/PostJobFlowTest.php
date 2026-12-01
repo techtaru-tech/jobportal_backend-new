@@ -109,10 +109,10 @@ class PostJobFlowTest extends TestCase
 
         $plans = $this->getJson("{$this->api}/recruiter/job-plans")->assertOk()->json('data');
 
-        $this->assertSame(['monthly'], array_column($plans['tiers'], 'id'));
+        $this->assertSame(['recruiter_monthly'], array_column($plans['tiers'], 'id'));
         $this->assertSame(['district'], array_column($plans['reaches'], 'id'));
         $this->assertSame([1], $plans['quantities']);
-        $this->assertSame('₹1,999', $plans['prices']['monthly']['district']['1']['price_label']);
+        $this->assertSame('₹1,999', $plans['prices']['recruiter_monthly']['district']['1']['price_label']);
         $this->assertSame(199900, $plans['plan']['price_paise']);
         $this->assertSame(30, $plans['plan']['days']);
         $this->assertTrue($plans['plan']['gst_included']);
@@ -203,7 +203,7 @@ class PostJobFlowTest extends TestCase
 
         $saved = JobPosting::find((int) substr($job['id'], 2));
         $this->assertSame(JobPostingStatus::PendingApproval, $saved->posting_status);
-        $this->assertSame('monthly', $saved->plan_tier);
+        $this->assertSame('recruiter_monthly', $saved->plan_tier);
         $this->assertSame('document_under_review', $saved->hiringStage());
         $this->assertSame('Document submitted – Under review', $saved->hiringStageLabel());
 
@@ -274,10 +274,10 @@ class PostJobFlowTest extends TestCase
             $this->postJson("{$this->api}/recruiter/jobs/{$next['id']}/use-credit")
                 ->assertOk()
                 ->assertJsonPath('data.posting_status', 'pending_approval')
-                ->assertJsonPath('data.plan_tier', 'monthly');
+                ->assertJsonPath('data.plan_tier', 'recruiter_monthly');
         }
 
-        $this->assertSame(4, JobCredit::where('tier', 'monthly')->first()->used);
+        $this->assertSame(4, JobCredit::where('tier', 'recruiter_monthly')->first()->used);
 
         // My Plan says the same thing.
         $this->getJson("{$this->api}/subscription")
@@ -307,7 +307,7 @@ class PostJobFlowTest extends TestCase
         ])->assertOk()->json('data.order');
         $this->postJson("{$this->api}/payments/orders/{$order['id']}/confirm")->assertOk();
 
-        $ends = JobCredit::where('tier', 'monthly')->orderByDesc('expires_at')->first()->expires_at;
+        $ends = JobCredit::where('tier', 'recruiter_monthly')->orderByDesc('expires_at')->first()->expires_at;
         $this->assertEqualsWithDelta(60, now()->diffInDays($ends), 0.01);
     }
 
@@ -549,32 +549,29 @@ class PostJobFlowTest extends TestCase
     private function planForm(array $overrides = []): array
     {
         return array_merge([
-            'recruiter_plan_name' => 'Monthly', 'recruiter_price' => 1999, 'recruiter_days' => 30,
             'recruiter_free_jobs' => 1, 'job_live_days' => 30,
-            'seeker_plan_name' => 'Pro', 'seeker_price' => 99, 'seeker_days' => 30,
-            'seeker_free_applications' => 1, 'seeker_includes_resume' => true, 'resume_price' => 20,
+            'seeker_free_applications' => 1, 'resume_price' => 20,
         ], $overrides);
     }
 
-    public function test_admin_sets_prices_free_limits_and_days_and_it_is_audited(): void
+    public function test_admin_sets_free_limits_and_plan_prices_and_it_is_audited(): void
     {
         $this->actingAsAdmin();
+        $plan = \App\Models\Plan::where('code', 'recruiter_monthly')->first();
 
         $this->getJson("{$this->api}/admin/plans")->assertOk()
-            ->assertJsonPath('data.form.recruiter_price', 1999)
             ->assertJsonPath('data.form.recruiter_free_jobs', 1)
-            ->assertJsonPath('data.form.seeker_price', 99);
+            ->assertJsonPath('data.plans.recruiter.0.price', 1999)
+            ->assertJsonPath('data.plans.jobSeeker.0.price', 99);
 
         $this->putJson("{$this->api}/admin/plans", $this->planForm([
-            'recruiter_price' => 2499, 'recruiter_days' => 45, 'recruiter_free_jobs' => 2,
-            'seeker_price' => 149, 'seeker_free_applications' => 3, 'resume_price' => 30,
-        ]))->assertOk()
-            ->assertJsonPath('data.form.recruiter_price', 2499)
+            'recruiter_free_jobs' => 2, 'seeker_free_applications' => 3, 'resume_price' => 30,
+        ]))->assertOk()->assertJsonPath('data.preview.resume.price_paise', 3000);
+        $this->patchJson("{$this->api}/admin/plans/items/{$plan->id}", ['price' => 2499, 'days' => 45])->assertOk()
             ->assertJsonPath('data.preview.recruiter.1.price_label', '₹2,499')
-            ->assertJsonPath('data.preview.recruiter.1.billing_period', 'for 45 days')
-            ->assertJsonPath('data.preview.jobSeeker.1.price_paise', 14900)
-            ->assertJsonPath('data.preview.resume.price_paise', 3000);
+            ->assertJsonPath('data.preview.recruiter.1.billing_period', 'for 45 days');
         $this->assertDatabaseHas('admin_audit_logs', ['action' => 'plans.update']);
+        $this->assertDatabaseHas('admin_audit_logs', ['action' => 'plans.change']);
 
         // What employers are now offered.
         $this->actingAsRecruiter();
@@ -587,9 +584,10 @@ class PostJobFlowTest extends TestCase
     public function test_a_plan_price_must_be_positive(): void
     {
         $this->actingAsAdmin();
+        $plan = \App\Models\Plan::where('code', 'recruiter_monthly')->first();
 
-        $this->putJson("{$this->api}/admin/plans", $this->planForm(['recruiter_price' => 0]))
-            ->assertStatus(422)->assertJsonValidationErrors('recruiter_price');
+        $this->patchJson("{$this->api}/admin/plans/items/{$plan->id}", ['price' => 0])
+            ->assertStatus(422)->assertJsonValidationErrors('price');
     }
 
     public function test_a_read_only_operator_cannot_change_prices(): void
@@ -598,6 +596,7 @@ class PostJobFlowTest extends TestCase
 
         $this->getJson("{$this->api}/admin/plans")->assertOk();
         $this->putJson("{$this->api}/admin/plans", $this->planForm())->assertForbidden();
+        $this->postJson("{$this->api}/admin/plans/items", ['audience' => 'recruiter', 'name' => 'X', 'price' => 10, 'days' => 5])->assertForbidden();
     }
 
     public function test_a_server_that_never_migrated_says_so_instead_of_a_500(): void
@@ -606,8 +605,8 @@ class PostJobFlowTest extends TestCase
         \Illuminate\Support\Facades\Schema::drop('app_settings');
         \App\Models\AppSetting::flush();
 
-        $this->getJson("{$this->api}/admin/plans")->assertOk()->assertJsonPath('data.form.recruiter_price', 1999);
-        $this->putJson("{$this->api}/admin/plans", $this->planForm(['recruiter_price' => 2499]))
+        $this->getJson("{$this->api}/admin/plans")->assertOk()->assertJsonPath('data.form.recruiter_free_jobs', 1);
+        $this->putJson("{$this->api}/admin/plans", $this->planForm(['recruiter_free_jobs' => 2]))
             ->assertStatus(503)
             ->assertJsonPath('message', 'Plans can’t be saved yet: run "php artisan migrate" on the server.');
     }

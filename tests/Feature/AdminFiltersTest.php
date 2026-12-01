@@ -182,4 +182,16 @@ class AdminFiltersTest extends TestCase
         $this->postJson("{$this->api}/admin/organisations/remind-documents", ['all' => true])->assertJsonPath('data.sent', 2);
         $this->postJson("{$this->api}/admin/organisations/remind-documents", ['ids' => []])->assertStatus(422);
     }
+
+    public function test_an_employer_row_is_named_after_its_company_and_a_new_account_has_no_name(): void
+    {
+        $employer = User::factory()->recruiter()->withPhone('9000000011')->create(['name' => null]);
+        Organisation::factory()->for($employer, 'recruiter')->create(['name' => 'Asha Clinic']);
+        User::factory()->candidate()->withPhone('9000000012')->create(['name' => null]);
+        $this->actingAsAdmin();
+
+        $rows = collect($this->getJson("{$this->api}/admin/users")->assertOk()->json('data'))->keyBy('phone');
+        $this->assertSame('Asha Clinic', $rows['9000000011']['name']);
+        $this->assertNull($rows['9000000012']['name']);
+    }
 }

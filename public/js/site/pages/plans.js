@@ -117,11 +117,14 @@
 
       // ── job posts (employer) ─────────────────────────────────────────
       get jobPostsIntro() {
-        const p = this.jobPlans?.plan
-        if (!p) return ''
+        const plans = this.jobPlans?.plans || (this.jobPlans?.plan ? [this.jobPlans.plan] : [])
+        if (!plans.length) return ''
         const free = this.jobPlans.free_jobs || 0
-        return (free ? `Your first ${free === 1 ? 'job post is' : free + ' job posts are'} free. ` : '')
-          + `The ${p.name} plan (${p.price_label} incl. GST) gives unlimited job posts for ${p.days} days.`
+        const lead = free ? `Your first ${free === 1 ? 'job post is' : free + ' job posts are'} free. ` : ''
+        if (plans.length > 1) return lead + 'After that, choose one of the plans below. Prices include GST.'
+        const p = plans[0]
+        return lead + `The ${p.name} plan (${p.price_label} incl. GST) gives `
+          + (p.job_posts ? `${p.job_posts} job posts` : 'unlimited job posts') + ` for ${p.days} days.`
       },
       get freePostsLine() {
         const left = this.jobPlans?.free_jobs_left || 0

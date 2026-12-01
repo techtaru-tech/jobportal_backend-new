@@ -481,7 +481,9 @@ class JobPostingController extends ApiController
             'stage' => $job->hiringStage(),
             'stage_label' => $job->hiringStageLabel(),
             'paid' => $job->isPaid(),
-            'plan' => $job->plan_tier === null ? null : ucfirst($job->plan_tier).' · '.ucfirst((string) $job->plan_reach),
+            'plan' => $job->plan_tier === null ? null
+                : ($job->plan_tier === JobPlanCatalog::FREE ? 'Free' : (\App\Models\Plan::byCode($job->plan_tier)?->name ?? ucfirst($job->plan_tier)))
+                    .' · '.ucfirst((string) $job->plan_reach),
         ];
     }
 

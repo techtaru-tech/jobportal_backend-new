@@ -9,7 +9,7 @@
 --}}
 <div class="relative h-[220px]" x-data="{ hover: null }">
   {{-- Grid rules behind the bars, at the same four steps the axis labels use. --}}
-  <template x-for="tick in histogram().yTicks" :key="tick.value">
+  <template x-for="(tick, ti) in histogram().yTicks" :key="ti">
     <div class="pointer-events-none absolute inset-x-0 border-t border-hairline-divider"
          :style="`top:${tick.y}%`">
       <span class="absolute -top-[7px] left-0 text-[11px] text-ink-muted tabular-nums" x-text="tick.value"></span>

@@ -108,10 +108,19 @@ class JobController extends ApiController
     /** Said wherever a posting needs the paid plan. */
     private function planRequiredMessage(): string
     {
-        $plan = $this->jobPlans->toApi()['plan'];
+        $plans = $this->jobPlans->plans();
+        if ($plans->isEmpty()) {
+            return "You've used your free job post. No plan is on sale right now — please try again later.";
+        }
+        if ($plans->count() === 1) {
+            $plan = $plans->first();
 
-        return "You've used your free job post. Get the {$plan['name']} plan ({$plan['price_label']} incl. GST) "
-            ."for unlimited job posts for {$plan['days']} days.";
+            return "You've used your free job post. Get the {$plan->name} plan ("
+                .JobPlanCatalog::rupees($plan->price_paise).' incl. GST) for '.lcfirst($plan->postsLine()).'.';
+        }
+
+        return "You've used your free job post. Choose a plan to post more jobs — from "
+            .JobPlanCatalog::rupees($plans->min('price_paise')).' incl. GST.';
     }
 
     /** GET /recruiter/jobs/mine (§8.2) — every status, unlike the public list. */

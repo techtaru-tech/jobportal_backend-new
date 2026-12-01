@@ -4,14 +4,16 @@ namespace App\Services;
 
 use App\Enums\NotificationAudience;
 use App\Models\AppSetting;
+use App\Models\Plan;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Plans and prices, managed in Admin → Plans & pricing.
  *
- *  Employer:   the first N job posts are free (lifetime), then one paid plan
- *              that allows unlimited job posts for D days.
- *  Job seeker: the first N applications are free (lifetime), then one paid
- *              plan that allows unlimited applications for D days.
+ *  Employer:   the first N job posts are free (lifetime), then the paid
+ *              plans (rows in `plans`, see App\Models\Plan).
+ *  Job seeker: the first N applications are free (lifetime), then the paid
+ *              plans.
  *  Resume:     the watermark-free resume is a separate one-off purchase.
  *
  * Every number lives in `app_settings` and falls back to the defaults below,
@@ -25,6 +27,11 @@ use App\Models\AppSetting;
  */
 class PlanSettings
 {
+    /**
+     * The `*_plan_name`, `*_price_paise`, `*_days` and `seeker_includes_resume`
+     * keys are from when each side had one plan: they only seed the first
+     * row of `plans` (migration 2026_12_01_000001). The rest are live.
+     */
     public const DEFAULTS = [
         'recruiter_plan_name' => 'Monthly',
         'recruiter_price_paise' => 199900,
@@ -93,28 +100,46 @@ class PlanSettings
 
     // ── catalogues ──────────────────────────────────────────────────────
 
-    /** The plans shown on My Plan / Plans for one side. */
-    public static function catalogue(NotificationAudience $audience): array
+    /**
+     * The plans shown on My Plan / Plans for one side: the free plan, then
+     * every paid plan on sale (Admin → Plans & pricing), in their order.
+     * With [$withInactive], switched-off plans too — for reading what an
+     * account already has, never for selling.
+     */
+    public static function catalogue(NotificationAudience $audience, bool $withInactive = false): array
     {
-        return $audience === NotificationAudience::Recruiter
-            ? self::recruiterPlans()
-            : self::seekerPlans();
+        $paid = (Schema::hasTable('plans')
+            ? Plan::query()->for($audience)->when(! $withInactive, fn ($q) => $q->where('is_active', true))->get()
+            : collect())
+            ->map(fn (Plan $plan) => $plan->toCatalogue())
+            ->all();
+
+        return array_merge([self::freePlan($audience)], $paid);
     }
 
-    /** How long a paid plan runs on that side. */
+    /** How long the first paid plan on sale runs on that side (30 if none). */
     public static function paidDays(NotificationAudience $audience): int
     {
-        return max(1, self::int($audience === NotificationAudience::Recruiter ? 'recruiter_days' : 'seeker_days'));
+        return max(1, Plan::activeFor($audience)->first()?->days ?? 30);
     }
 
     public static function recruiterPlans(): array
     {
-        $free = self::int('recruiter_free_jobs');
-        $days = self::paidDays(NotificationAudience::Recruiter);
-        $price = self::int('recruiter_price_paise');
+        return self::catalogue(NotificationAudience::Recruiter);
+    }
 
-        return [
-            [
+    public static function seekerPlans(): array
+    {
+        return self::catalogue(NotificationAudience::JobSeeker);
+    }
+
+    /** Each side's free plan — the free limits set in the panel. */
+    public static function freePlan(NotificationAudience $audience): array
+    {
+        if ($audience === NotificationAudience::Recruiter) {
+            $free = self::int('recruiter_free_jobs');
+
+            return [
                 'id' => self::RECRUITER_FREE,
                 'name' => 'Free',
                 'price_label' => 'Free',
@@ -122,6 +147,7 @@ class PlanSettings
                 'billing_period' => '',
                 'is_free' => true,
                 'is_popular' => false,
+                'is_active' => true,
                 'features' => array_values(array_filter([
                     $free > 0 ? self::count($free, 'free job post') : null,
                     'View and manage applicants',
@@ -129,70 +155,27 @@ class PlanSettings
                 ])),
                 // Enforced when a posting is submitted (JobPlanCatalog credits).
                 'limits' => ['job_posts' => $free],
-            ],
-            [
-                'id' => self::RECRUITER_PAID,
-                'name' => (string) self::get('recruiter_plan_name'),
-                'price_label' => self::rupees($price),
-                'price_paise' => $price,
-                'billing_period' => self::period($days),
-                'is_free' => false,
-                'is_popular' => true,
-                'days' => $days,
-                'gst_included' => true,
-                'features' => [
-                    "Unlimited job posts for {$days} days",
-                    'Each job stays live for '.self::int('job_live_days').' days',
-                    'View, shortlist and chat with applicants',
-                    'Price includes GST',
-                ],
-                'limits' => ['job_posts' => null],
-            ],
-        ];
-    }
+            ];
+        }
 
-    public static function seekerPlans(): array
-    {
         $free = self::int('seeker_free_applications');
-        $days = self::paidDays(NotificationAudience::JobSeeker);
-        $price = self::int('seeker_price_paise');
-        $resume = (bool) self::get('seeker_includes_resume');
 
         return [
-            [
-                'id' => self::SEEKER_FREE,
-                'name' => 'Free',
-                'price_label' => 'Free',
-                'price_paise' => 0,
-                'billing_period' => '',
-                'is_free' => true,
-                'is_popular' => false,
-                'features' => array_values(array_filter([
-                    $free > 0 ? self::count($free, 'free job application') : null,
-                    'Smart Apply one-tap applying',
-                    'Track your applications',
-                ])),
-                // Enforced in ApplicationService::submit.
-                'limits' => ['applications' => $free],
-            ],
-            [
-                'id' => self::SEEKER_PAID,
-                'name' => (string) self::get('seeker_plan_name'),
-                'price_label' => self::rupees($price),
-                'price_paise' => $price,
-                'billing_period' => self::period($days),
-                'is_free' => false,
-                'is_popular' => true,
-                'days' => $days,
-                'gst_included' => true,
-                'features' => array_values(array_filter([
-                    "Unlimited job applications for {$days} days",
-                    'Smart Apply one-tap applying',
-                    $resume ? 'Watermark-free resume downloads' : null,
-                    'Price includes GST',
-                ])),
-                'limits' => ['applications' => null, 'watermark_free_resume' => $resume],
-            ],
+            'id' => self::SEEKER_FREE,
+            'name' => 'Free',
+            'price_label' => 'Free',
+            'price_paise' => 0,
+            'billing_period' => '',
+            'is_free' => true,
+            'is_popular' => false,
+            'is_active' => true,
+            'features' => array_values(array_filter([
+                $free > 0 ? self::count($free, 'free job application') : null,
+                'Smart Apply one-tap applying',
+                'Track your applications',
+            ])),
+            // Enforced in ApplicationService::submit.
+            'limits' => ['applications' => $free],
         ];
     }
 
@@ -242,12 +225,12 @@ class PlanSettings
         return ltrim(preg_replace('/\B(?=(\d{2})+$)/', ',', $rest), ',').','.$last3;
     }
 
-    private static function period(int $days): string
+    public static function period(int $days): string
     {
         return $days === 30 ? 'per month' : "for {$days} days";
     }
 
-    private static function count(int $n, string $noun): string
+    public static function count(int $n, string $noun): string
     {
         return $n.' '.$noun.($n === 1 ? '' : 's');
     }

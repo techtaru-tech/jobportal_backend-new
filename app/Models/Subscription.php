@@ -59,13 +59,13 @@ class Subscription extends Model
     /** @return array<string, mixed>|null */
     public static function planById(NotificationAudience $audience, string $planId): ?array
     {
-        // The retired ₹999 recruiter plan reads as today's paid plan, so an
-        // account that bought it keeps a paid plan until it lapses.
-        if ($planId === PlanSettings::RECRUITER_LEGACY) {
-            $planId = PlanSettings::RECRUITER_PAID;
-        }
+        // Older ids (the retired ₹999 recruiter plan, the `monthly` tier)
+        // read as the first employer plan, so whoever bought them keeps it.
+        $planId = \App\Models\Plan::ALIASES[$planId] ?? $planId;
 
-        foreach (static::catalogue($audience) as $plan) {
+        // Switched-off plans included: whoever has one keeps it until it
+        // runs out. Selling checks `is_active` (PaymentService::requirePlan).
+        foreach (PlanSettings::catalogue($audience, true) as $plan) {
             if ($plan['id'] === $planId) {
                 return $plan;
             }

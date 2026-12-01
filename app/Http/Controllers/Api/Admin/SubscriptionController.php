@@ -126,7 +126,8 @@ class SubscriptionController extends ApiController
         $audiences = [];
 
         foreach (NotificationAudience::cases() as $audience) {
-            $plans = PlanSettings::catalogue($audience);
+            // Switched-off plans too: people may still be on them.
+            $plans = PlanSettings::catalogue($audience, true);
 
             $audiences[$audience->value] = array_map(fn (array $plan) => [
                 'id' => $plan['id'],
@@ -135,6 +136,7 @@ class SubscriptionController extends ApiController
                 'billing_period' => $plan['billing_period'] ?? '',
                 'is_free' => (bool) ($plan['is_free'] ?? false),
                 'is_popular' => (bool) ($plan['is_popular'] ?? false),
+                'is_active' => (bool) ($plan['is_active'] ?? true),
                 'features' => $plan['features'] ?? [],
                 // Null / absent means unlimited — the app and the server both
                 // read it that way.

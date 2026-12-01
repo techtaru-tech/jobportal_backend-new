@@ -39,7 +39,7 @@ class UserController extends ApiController
     public function index(Request $request): JsonResponse
     {
         $query = User::query()
-            ->with(['candidateProfile', 'recruiterProfile'])
+            ->with(['candidateProfile', 'recruiterProfile', 'organisations:id,user_id,name'])
             ->withCount(['applications', 'jobPostings', 'organisations', 'savedJobs']);
 
         if ($term = trim((string) $request->query('query', ''))) {
@@ -394,7 +394,12 @@ class UserController extends ApiController
         return [
             'id' => PublicId::encode('u', $user->id),
             'phone' => $user->phone,
-            'name' => $profile?->name ?: $user->name,
+            // A job seeker's profile name; an employer's contact person, else
+            // their company. Null until they have given any of these.
+            'name' => $profile?->name
+                ?: $user->name
+                ?: $user->recruiterProfile?->contact_person_name
+                ?: $user->organisations->first()?->name,
             'signed_up_as' => $user->role->value,
             'phone_verified' => $user->phone_verified_at !== null,
             'last_login_at' => $user->last_login_at?->toIso8601String(),
