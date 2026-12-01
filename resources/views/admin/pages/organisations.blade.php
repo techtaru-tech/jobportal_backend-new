@@ -14,6 +14,44 @@
       'description' => 'Step 1: check the company document and verify the company. Step 2: approve its jobs — from its page or the Job postings tab.',
     ])
 
+    {{-- Companies that have not uploaded their document: send them an app
+         notification asking for it — the ones ticked in the list, or all of
+         them (within the list's filters). --}}
+    <template x-if="canWrite && orgNoDocCount">
+      <div class="mb-lg rounded-card bg-surface border-hair border-hairline shadow-card p-lg">
+        <div class="flex flex-wrap items-start justify-between gap-md">
+          <div class="min-w-0">
+            <h2 class="text-h3 text-ink">Ask for company documents</h2>
+            <p class="mt-[2px] text-bodysm text-ink-secondary">
+              <span class="font-semibold text-ink" x-text="fmtNumber(orgNoDocCount)"></span>
+              <span x-text="orgNoDocCount === 1 ? 'company has' : 'companies have'"></span>
+              not uploaded their document. Tick them in the list below, or send to all — they get a notification on the app.
+            </p>
+          </div>
+          <button type="button" @click="orgRemind.open = !orgRemind.open" class="wa-btn-ghost-sm"
+                  x-text="orgRemind.open ? 'Use the standard message' : 'Write your own message'"></button>
+        </div>
+        <template x-if="orgRemind.open">
+          <div class="mt-md">
+            <textarea x-model="orgRemind.message" rows="3" maxlength="300"
+                      placeholder="Please upload the business document for {company} (GST certificate, shop licence or registration) so your company can be verified and your jobs go live."
+                      class="w-full rounded-field border-hair border-hairline bg-surface-muted px-md py-sm text-input text-ink outline-none focus:border-primary focus:shadow-glow"></textarea>
+            <p class="mt-[2px] text-caption text-ink-muted">{company} becomes each company's name.</p>
+          </div>
+        </template>
+        <div class="mt-md flex flex-wrap items-center gap-sm">
+          <button type="button" class="wa-btn-sm" :disabled="!orgs.picked.length || orgRemind.sending" @click="remindOrgs(false)">
+            <span x-html="ICONS.send" class="[&>svg]:h-4 [&>svg]:w-4"></span>
+            <span x-text="'Send to selected (' + orgs.picked.length + ')'"></span>
+          </button>
+          <button type="button" class="wa-btn-ghost-sm" :disabled="orgRemind.sending" @click="remindOrgs(true)"
+                  x-text="activeFilterCount(orgs) ? 'Send to all without a document in this list' : 'Send to all ' + fmtNumber(orgNoDocCount)"></button>
+          <button type="button" x-show="orgs.picked.length" @click="orgs.picked = []" class="text-bodysm text-ink-secondary hover:underline">Clear selection</button>
+          <span x-show="orgRemind.sending" class="text-caption text-ink-muted">Sending…</span>
+        </div>
+      </div>
+    </template>
+
     @include('admin.partials.list-shell', [
       'state' => 'orgs',
       'loader' => 'loadOrgs',
@@ -53,6 +91,10 @@
             <td class="relative px-lg py-md align-middle text-bodysm text-ink">
               <span aria-hidden="true" class="absolute inset-y-0 left-0 w-[2px] origin-top scale-y-0 bg-primary transition-transform duration-micro ease-out group-hover:scale-y-100"></span>
               <div class="flex items-center gap-md">
+                <input type="checkbox" x-show="canWrite" @click.stop :value="row.id" x-model="orgs.picked"
+                       :disabled="row.review_state !== \'no_document\'"
+                       :class="row.review_state === \'no_document\' ? \'\' : \'invisible\'"
+                       aria-label="Pick to remind" class="h-4 w-4 shrink-0 cursor-pointer accent-[#D6202B]">
                 <span aria-hidden="true" x-text="initials(row.name)" style="font-size:11.6px"
                       class="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-logo bg-primary-light font-semibold text-primary-dark"></span>
                 <div class="min-w-0">
@@ -72,6 +114,13 @@
                       \'bg-surface-muted text-ink-secondary\': row.review_state === \'no_document\',
                     }"
                     x-text="{ verified: \'Verified\', pending: \'Awaiting review\', no_document: \'No document\' }[row.review_state]"></span>
+              <template x-if="row.review_state === \'no_document\'">
+                <span class="mt-[4px] flex flex-wrap items-center gap-x-sm">
+                  <span x-show="row.document_reminded_at" class="text-caption text-ink-muted" x-text="\'Reminded \' + timeAgo(row.document_reminded_at)"></span>
+                  <button type="button" x-show="canWrite" @click.stop="remindOrgs(false, [row.id])"
+                          class="text-caption font-semibold text-primary-dark hover:underline">Remind</button>
+                </span>
+              </template>
             </td>
             <td class="px-lg py-md align-middle text-bodysm text-right tabular-nums">
               <span x-text="row.active_jobs"></span><span class="text-ink-muted" x-text="\' / \' + row.jobs"></span>

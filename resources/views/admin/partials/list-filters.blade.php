@@ -35,7 +35,4 @@
     <input type="date" x-model="{{ $s }}.to" @change="{{ $loader }}(1)" aria-label="{{ $dates }} to" title="To"
            class="h-[46px] w-[150px] rounded-field bg-surface-muted px-sm text-input text-ink border-hair border-hairline outline-none focus:border-primary focus:shadow-glow">
   </div>
-  <button type="button" x-show="{{ $s }}.region || {{ $s }}.from || {{ $s }}.to"
-          @click="Object.assign({{ $s }}, { region: '', city: '', from: '', to: '' }); {{ $loader }}(1)"
-          class="text-bodysm font-semibold text-primary-dark hover:underline">Clear place &amp; dates</button>
 </div>

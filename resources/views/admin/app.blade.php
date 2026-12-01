@@ -11,6 +11,7 @@
 <title>Inthes Admin</title>
 
 @include('partials.design-system')
+@include('admin.partials.buttons')
 
 {{-- Registers `adminApp`, then Alpine — see partials/alpine.blade.php. --}}
 <script defer src="{{ asset('js/admin.js') }}?v={{ filemtime(public_path('js/admin.js')) }}"></script>

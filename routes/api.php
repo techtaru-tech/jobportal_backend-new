@@ -308,6 +308,7 @@ Route::prefix('v1')->group(function () {
 
                 Route::patch('applications/{reference}/status', [Admin\ApplicationController::class, 'updateStatus']);
 
+                Route::post('organisations/remind-documents', [Admin\OrganisationController::class, 'remindDocuments']);
                 Route::post('organisations/{organisationId}/document', [Admin\OrganisationController::class, 'uploadDocument']);
                 Route::post('organisations/{organisationId}/verify', [Admin\OrganisationController::class, 'verify']);
                 Route::post('organisations/{organisationId}/unverify', [Admin\OrganisationController::class, 'unverify']);

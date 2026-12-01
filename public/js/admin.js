@@ -123,6 +123,8 @@
   // two screens. Mirrors admin_panel/src/lib/format.ts.
 
   const fmtNumber = (v) => (v ?? 0).toLocaleString('en-IN')
+  // List state that is not a filter: search, results, sorting, selection.
+  const FILTER_IGNORED = ['q', 'data', 'meta', 'busy', 'error', 'open', 'orgName', 'stage', 'sort', 'summary', 'picked']
 
   function fmtDate(iso) {
     if (!iso) return '—'
@@ -258,7 +260,7 @@
       appStatusPick: '',
       appStatusReason: '',
 
-      orgs: { q: '', state: '', dup: false, region: '', city: '', from: '', to: '', data: [], meta: null, busy: false, error: false },
+      orgs: { q: '', state: '', dup: false, picked: [], region: '', city: '', from: '', to: '', data: [], meta: null, busy: false, error: false },
       orgDetail: { data: null, busy: false },
       orgUnverifyReason: '',
 
@@ -278,6 +280,11 @@
       // App users, employers and job seekers apart (Users page).
       appStats: null,
       orgDocUploading: false,
+      // Which lists have their filter panel open, by state name.
+      filtersOpen: {},
+      // Companies without a document, and the reminder being written.
+      orgNoDocCount: 0,
+      orgRemind: { open: false, message: '', sending: false },
       optionListDetail: { data: null, key: '', busy: false },
       newOptionValue: '',
 
@@ -897,6 +904,23 @@
           .finally(() => { this._placesLoading = false })
       },
 
+      /** How many filters are set on a list (search and sorting aside). */
+      activeFilterCount(s) {
+        return Object.entries(s || {}).filter(([k, v]) =>
+          !FILTER_IGNORED.includes(k) && v !== '' && v !== false && v !== null && v !== undefined).length
+      },
+
+      /** Clears every filter on a list and reloads it. */
+      clearFilters(s, loader) {
+        Object.keys(s).forEach((k) => {
+          if (FILTER_IGNORED.includes(k)) return
+          if (typeof s[k] === 'boolean') s[k] = false
+          else if (typeof s[k] === 'string') s[k] = ''
+        })
+        if ('orgName' in s) s.orgName = ''
+        this[loader](1)
+      },
+
       /** The place and date filters every list shares. */
       placeParams(s) {
         return { region: s.region, city: s.city, from: s.from, to: s.to }
@@ -1178,7 +1202,47 @@
       // ── organisations ───────────────────────────────────────────────
       loadOrgs(page = 1) {
         return this.loadList(this.orgs, '/admin/organisations',
-          { query: this.orgs.q, state: this.orgs.state, duplicate_gst: this.orgs.dup, ...this.placeParams(this.orgs) }, page)
+          this.orgListParams(), page)
+          .then(() => {
+            this.api('/admin/organisations?state=no_document&per_page=1')
+              .then((res) => { this.orgNoDocCount = res.meta?.total || 0 })
+              .catch(() => {})
+          })
+      },
+
+      orgListParams() {
+        return { query: this.orgs.q, state: this.orgs.state, duplicate_gst: this.orgs.dup, ...this.placeParams(this.orgs) }
+      },
+
+      /**
+       * Asks companies without a document to upload it (app notification):
+       * the ticked ones, one row ([ids]), or all in the current list.
+       */
+      remindOrgs(all, ids = null) {
+        if (this.orgRemind.sending) return
+        const pick = ids || this.orgs.picked
+        const who = all
+          ? (this.activeFilterCount(this.orgs) ? 'every company without a document in this list' : `all ${this.orgNoDocCount} companies without a document`)
+          : (pick.length === 1 ? '1 company' : `${pick.length} companies`)
+        if (!confirm(`Send a notification to ${who}, asking them to upload their company document?`)) return
+        let path = '/admin/organisations/remind-documents'
+        if (all) {
+          const search = new URLSearchParams()
+          Object.entries(this.orgListParams()).forEach(([k, v]) => {
+            if (v === '' || v === false || v === null || v === undefined) return
+            search.set(k, v === true ? '1' : v)
+          })
+          path += '?' + search.toString()
+        }
+        this.orgRemind.sending = true
+        this.api(path, { method: 'POST', body: all ? { all: true, message: this.orgRemind.message } : { ids: pick, message: this.orgRemind.message } })
+          .then((res) => {
+            this.showToast(res.message || 'Sent.')
+            if (!ids) this.orgs.picked = []
+            this.loadOrgs(this.orgs.meta?.current_page || 1)
+          })
+          .catch((e) => this.showToast(e.message, true))
+          .finally(() => { this.orgRemind.sending = false })
       },
 
       openOrganisation(id) {

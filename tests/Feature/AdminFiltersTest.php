@@ -157,4 +157,29 @@ class AdminFiltersTest extends TestCase
         $this->assertCount(0, $this->getJson("{$this->api}/candidate/saved-jobs")->assertOk()->json('data'));
         $this->getJson("{$this->api}/jobs")->assertOk()->assertJsonCount(0, 'data');
     }
+
+    public function test_admin_can_ask_companies_for_their_document(): void
+    {
+        $a = Organisation::factory()->create(['name' => 'Alpha Care', 'city' => 'Jaipur', 'document_path' => null, 'verified' => false]);
+        $b = Organisation::factory()->create(['name' => 'Beta Care', 'city' => 'Pune', 'document_path' => null, 'verified' => false]);
+        $done = Organisation::factory()->create(['document_path' => 'organisations/x.pdf', 'verified' => false]);
+        $this->actingAsAdmin();
+
+        // Picked: only those still without a document.
+        $this->postJson("{$this->api}/admin/organisations/remind-documents", [
+            'ids' => [PublicId::encode('org', $a->id), PublicId::encode('org', $done->id)],
+            'message' => 'Hi {company}, please upload your GST certificate.',
+        ])->assertOk()->assertJsonPath('data.sent', 1);
+        $this->assertDatabaseHas('app_notifications', ['user_id' => $a->user_id, 'text' => 'Hi Alpha Care, please upload your GST certificate.']);
+        $this->assertNotNull($a->fresh()->document_reminded_at);
+
+        // All in the list's filters: Rajasthan only reaches Alpha.
+        $this->postJson("{$this->api}/admin/organisations/remind-documents?region=Rajasthan", ['all' => true])
+            ->assertOk()->assertJsonPath('data.sent', 1);
+        $this->assertDatabaseMissing('app_notifications', ['user_id' => $b->user_id]);
+
+        // All: Alpha and Beta.
+        $this->postJson("{$this->api}/admin/organisations/remind-documents", ['all' => true])->assertJsonPath('data.sent', 2);
+        $this->postJson("{$this->api}/admin/organisations/remind-documents", ['ids' => []])->assertStatus(422);
+    }
 }

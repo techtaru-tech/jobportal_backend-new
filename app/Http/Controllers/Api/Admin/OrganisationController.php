@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Enums\JobPostingStatus;
+use App\Enums\NotificationType;
+use App\Enums\NotificationAudience;
 use App\Http\Controllers\Api\ApiController;
 use App\Models\AdminAuditLog;
 use App\Models\Organisation;
@@ -57,46 +59,7 @@ class OrganisationController extends ApiController
             ->with('recruiter:id,phone')
             ->withCount('jobPostings');
 
-        if ($term = trim((string) $request->query('query', ''))) {
-            $query->where(function (Builder $q) use ($term) {
-                $q->where('name', 'like', "%{$term}%")
-                    ->orWhere('gst_number', 'like', "%{$term}%")
-                    ->orWhere('address', 'like', "%{$term}%");
-            });
-        }
-
-        // The three states that matter operationally, which a single
-        // `verified` boolean does not distinguish: waiting on review, verified,
-        // and "cannot be reviewed because they uploaded nothing".
-        match ($request->query('state')) {
-            'pending' => $query->where('verified', false)->whereNotNull('document_path'),
-            'verified' => $query->where('verified', true),
-            'no_document' => $query->where('verified', false)->whereNull('document_path'),
-            default => null,
-        };
-
-        $industries = $this->listParam($request, 'industry');
-        if ($industries !== []) {
-            $query->whereIn('industry', $industries);
-        }
-
-        // Same GST across two employers is either a duplicate or a fraud
-        // signal; either way a human should look.
-        if ($request->boolean('duplicate_gst')) {
-            $query->whereNotNull('gst_number')->whereIn('gst_number', function ($sub) {
-                $sub->from('organisations')
-                    ->selectRaw('gst_number')
-                    ->whereNotNull('gst_number')
-                    ->groupBy('gst_number')
-                    ->havingRaw('count(*) > 1');
-            });
-        }
-
-        [$region, $city] = $this->place($request);
-        if ($region !== '' || $city !== '') {
-            $this->whereCompanyPlace($query, $region, $city);
-        }
-        $this->filterDates($query, $request, 'created_at');
+        $this->applyFilters($query, $request);
 
         $sort = match ($request->query('sort')) {
             // Oldest-waiting first is the correct default for a review queue.
@@ -204,6 +167,118 @@ class OrganisationController extends ApiController
                     'at' => $log->created_at->toIso8601String(),
                 ])->all(),
         ]);
+    }
+
+    /**
+     * Every list filter (search, review state, industry, duplicate GST,
+     * place, dates) — shared with [remindDocuments], so "send to all" means
+     * all of the list the admin is looking at.
+     */
+    private function applyFilters(Builder $query, Request $request): void
+    {
+        if ($term = trim((string) $request->query('query', ''))) {
+            $query->where(function (Builder $q) use ($term) {
+                $q->where('name', 'like', "%{$term}%")
+                    ->orWhere('gst_number', 'like', "%{$term}%")
+                    ->orWhere('address', 'like', "%{$term}%");
+            });
+        }
+
+        // The three states that matter operationally, which a single
+        // `verified` boolean does not distinguish: waiting on review, verified,
+        // and "cannot be reviewed because they uploaded nothing".
+        match ($request->query('state')) {
+            'pending' => $query->where('verified', false)->whereNotNull('document_path'),
+            'verified' => $query->where('verified', true),
+            'no_document' => $query->where('verified', false)->whereNull('document_path'),
+            default => null,
+        };
+
+        $industries = $this->listParam($request, 'industry');
+        if ($industries !== []) {
+            $query->whereIn('industry', $industries);
+        }
+
+        // Same GST across two employers is either a duplicate or a fraud
+        // signal; either way a human should look.
+        if ($request->boolean('duplicate_gst')) {
+            $query->whereNotNull('gst_number')->whereIn('gst_number', function ($sub) {
+                $sub->from('organisations')
+                    ->selectRaw('gst_number')
+                    ->whereNotNull('gst_number')
+                    ->groupBy('gst_number')
+                    ->havingRaw('count(*) > 1');
+            });
+        }
+
+        [$region, $city] = $this->place($request);
+        if ($region !== '' || $city !== '') {
+            $this->whereCompanyPlace($query, $region, $city);
+        }
+        $this->filterDates($query, $request, 'created_at');
+    }
+
+    /**
+     * POST /admin/organisations/remind-documents
+     *
+     * Asks employers who have not uploaded their company document to do so,
+     * as an app notification (and push). Either the companies picked
+     * (`ids`), or every company in the current list (`all` plus the list's
+     * filters) — only those still without a document either way.
+     */
+    public function remindDocuments(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'ids' => ['array', 'max:500'],
+            'ids.*' => ['string'],
+            'all' => ['boolean'],
+            'message' => ['nullable', 'string', 'max:300'],
+        ]);
+
+        $query = Organisation::query()->with('recruiter');
+        if ($request->boolean('all')) {
+            $this->applyFilters($query, $request);
+        } else {
+            $ids = collect($validated['ids'] ?? [])
+                ->map(fn (string $id) => PublicId::decode('org', $id))
+                ->filter()
+                ->all();
+            if ($ids === []) {
+                return ApiResponse::error('Pick at least one company.', 422);
+            }
+            $query->whereIn('id', $ids);
+        }
+        $query->where('verified', false)->whereNull('document_path');
+
+        $custom = trim((string) ($validated['message'] ?? ''));
+        $sent = 0;
+        $query->get()->each(function (Organisation $org) use ($custom, &$sent) {
+            $text = $custom !== ''
+                ? str_replace('{company}', $org->name, $custom)
+                : "Please upload the business document for {$org->name} (GST certificate, shop licence or registration) so your company can be verified and your jobs go live.";
+
+            if ($this->notifier->create($org->recruiter, NotificationAudience::Recruiter, $text, NotificationType::System) !== null) {
+                $org->forceFill(['document_reminded_at' => now()])->save();
+                $sent++;
+            }
+        });
+
+        if ($sent > 0) {
+            $this->auditor->log(
+                action: 'organisation.remind_document',
+                summary: "Asked {$sent} employer(s) to upload their company document",
+                subjectType: 'Organisation',
+                subjectId: null,
+                changes: ['message' => ['from' => null, 'to' => $custom ?: null]],
+            );
+        }
+
+        return ApiResponse::data(
+            ['sent' => $sent],
+            $sent === 0
+                ? 'Nobody to remind — those companies already have a document.'
+                : "Reminder sent to {$sent} employer".($sent === 1 ? '' : 's').'.',
+        );
     }
 
     /**
@@ -604,6 +679,7 @@ class OrganisationController extends ApiController
             'verified' => (bool) $org->verified,
             'verified_at' => $org->verified_at?->toIso8601String(),
             'has_document' => filled($org->document_path),
+            'document_reminded_at' => $org->document_reminded_at?->toIso8601String(),
             'has_logo' => filled($org->logo_path),
             // Derived rather than stored: "pending" is unverified WITH
             // something to review, which is a different queue from unverified
