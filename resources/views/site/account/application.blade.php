@@ -84,7 +84,13 @@
               <div><dt class="text-caption text-ink-muted">Date</dt><dd class="text-h5 text-ink" x-text="app.interview.date ? fmtDate(String(app.interview.date).slice(0, 10) + 'T00:00:00') : '—'"></dd></div>
               <div><dt class="text-caption text-ink-muted">Time</dt><dd class="text-h5 text-ink" x-text="app.interview.time || '—'"></dd></div>
               <div><dt class="text-caption text-ink-muted">Type</dt><dd class="text-h5 text-ink" x-text="kit.interviewTypeLabel(app.interview.type) || '—'"></dd></div>
-              <div class="col-span-2 sm:col-span-1"><dt class="text-caption text-ink-muted" x-text="app.interview.type === 'online' ? 'Link' : 'Location'"></dt><dd class="break-words text-bodysm text-ink" x-text="app.interview.location_or_link || '—'"></dd></div>
+              <div class="col-span-2 sm:col-span-1"><dt class="text-caption text-ink-muted" x-text="app.interview.type === 'online' ? 'Link' : 'Location'"></dt><dd class="flex items-start gap-sm">
+                <span class="min-w-0 flex-1 break-words text-bodysm text-ink select-all" x-text="app.interview.location_or_link || '—'"></span>
+                <button type="button" x-show="app.interview.location_or_link" @click="Inthes.copy(app.interview.location_or_link, app.interview.type === 'online' ? 'Meeting link copied' : 'Address copied')"
+                        class="inline-flex shrink-0 items-center gap-xs rounded-button border-hair border-primary-line bg-primary-light px-sm py-[3px] text-caption font-semibold text-primary-dark hover:bg-primary hover:text-ink-onPrimary">
+                  @include('admin.partials.icon', ['name' => 'copy', 'class' => 'h-[14px] w-[14px]'])Copy
+                </button>
+              </dd></div>
             </dl>
             <p class="mt-md text-bodysm text-ink" x-show="app.interview.notes" x-text="app.interview.notes"></p>
             <template x-if="app.interview.type === 'online' && /^https?:/.test(app.interview.location_or_link || '')">

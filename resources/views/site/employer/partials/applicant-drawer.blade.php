@@ -104,7 +104,13 @@
             <section class="rounded-card border-hair border-info/25 bg-info-bg p-lg">
               <p class="flex items-center gap-sm text-h5 text-info">@include('admin.partials.icon', ['name' => 'calendar', 'class' => 'h-[18px] w-[18px]']) Interview scheduled</p>
               <p class="mt-xs text-bodysm text-ink" x-text="interviewDate(detail.interview) + ' at ' + detail.interview.time + ' · ' + (detail.interview.type === 'online' ? 'Online' : 'In person')"></p>
-              <p class="mt-[2px] break-words text-bodysm text-ink-secondary" x-text="detail.interview.location_or_link"></p>
+              <div class="mt-[2px] flex items-start gap-sm">
+                <p class="min-w-0 flex-1 break-words text-bodysm text-ink-secondary select-all" x-text="detail.interview.location_or_link"></p>
+                <button type="button" @click="Inthes.copy(detail.interview.location_or_link, detail.interview.type === 'online' ? 'Meeting link copied' : 'Address copied')"
+                        class="inline-flex shrink-0 items-center gap-xs text-caption font-semibold text-primary-dark hover:underline">
+                  @include('admin.partials.icon', ['name' => 'copy', 'class' => 'h-[14px] w-[14px]'])Copy
+                </button>
+              </div>
               <p x-show="detail.interview.notes" class="mt-xs text-caption text-ink-secondary" x-text="detail.interview.notes"></p>
             </section>
           </template>
