@@ -294,6 +294,14 @@
         this.fields = fields
         this.needsResume = needsResume
         if (!fields.length && !needsResume) { this.stage = 'confirm'; return }
+        // Profile details missing: the full "Create your profile" form
+        // (/account/setup), as in the app — its steps for this job can't be
+        // skipped, and it comes back here with Quick Apply open to send.
+        if (fields.length) {
+          this.open = false
+          location.href = '/account/setup?next=' + encodeURIComponent(applyUrl(this.job))
+          return
+        }
         this.form = {
           name: me.name || '', gender: me.gender || '', dob: me.dob || '', address: me.address || '',
           qualification: me.qualification || '', experience: me.experience || '', location: [...(me.location || [])],

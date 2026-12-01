@@ -11,7 +11,12 @@
  * the bell opens, on sign-in, and every 60s while the tab is visible.
  */
 ;(function () {
-  const REFRESH_MS = 60000
+  // Kept polling while the tab is hidden too — that is when a system
+  // notification is worth anything.
+  const REFRESH_MS = 30000
+
+  /** 'unsupported' | 'default' | 'granted' | 'denied' */
+  const permission = () => (typeof Notification === 'undefined' ? 'unsupported' : Notification.permission)
 
   const enc = encodeURIComponent
   const isEmployer = () => Alpine.store('auth').role === 'recruiter'
@@ -57,6 +62,37 @@
       chatUnread: 0,
       _timer: null,
       _seq: 0,
+      // Ids already seen: a refresh announces only what arrived since.
+      _seen: null,
+      alertsTick: 0,
+
+      get alertsState() { return this.alertsTick >= 0 ? permission() : 'unsupported' },
+
+      /** Asks the browser — from a click (browsers ignore a prompt on load). */
+      async enableAlerts() {
+        if (permission() !== 'default') return
+        try { await Notification.requestPermission() } catch (e) { /* an answer, not an error */ }
+        this.alertsTick++
+      },
+
+      /** A system notification for each notification that wasn't there before. */
+      _announce(items) {
+        const ids = items.map((x) => x.id)
+        if (this._seen === null) { this._seen = new Set(ids); return } // the backlog is not news
+        const fresh = items.filter((x) => !x.read && !this._seen.has(x.id))
+        ids.forEach((id) => this._seen.add(id))
+        if (!fresh.length || permission() !== 'granted') return
+        fresh.slice(0, 3).forEach((n) => {
+          try {
+            const note = new Notification('Inthes', {
+              body: n.text || n.title || 'You have a new notification',
+              tag: 'inthes-' + n.id,
+              icon: '/brand/inthes-mark.png',
+            })
+            note.onclick = () => { window.focus(); note.close(); this.go(n) }
+          } catch (e) { /* the OS can refuse; the bell still updated */ }
+        })
+      },
 
       get audience() { return isEmployer() ? 'recruiter' : 'jobSeeker' },
       get chatSide() { return isEmployer() ? 'recruiter' : 'candidate' },
@@ -78,6 +114,7 @@
         ])
         if (seq !== this._seq) return
         if (n.status === 'fulfilled') {
+          this._announce(n.value.data || [])
           this.items = n.value.data || []
           this.unread = this.items.filter((x) => !x.read).length
           this.loaded = true
@@ -104,14 +141,14 @@
       start() {
         this.refresh()
         clearInterval(this._timer)
-        this._timer = setInterval(() => { if (document.visibilityState === 'visible') this.refresh() }, REFRESH_MS)
+        this._timer = setInterval(() => this.refresh(), REFRESH_MS)
       },
 
       stop() {
         clearInterval(this._timer)
         this._timer = null
         this._seq++
-        Object.assign(this, { items: [], loaded: false, unread: 0, chatUnread: 0, busy: false })
+        Object.assign(this, { items: [], loaded: false, unread: 0, chatUnread: 0, busy: false, _seen: null })
       },
     })
   })
@@ -119,6 +156,12 @@
   window.addEventListener('inthes:ready', () => { if (Alpine.store('auth').token) Alpine.store('notif').start() })
   window.addEventListener('inthes:signed-in', () => Alpine.store('notif').start())
   window.addEventListener('inthes:signed-out', () => Alpine.store('notif').stop())
+  // The permission prompt needs a click: the first one on the page, once
+  // signed in, asks (once — after an answer the browser remembers it).
+  document.addEventListener('click', () => {
+    const s = window.Alpine && Alpine.store('notif')
+    if (s && s._timer && permission() === 'default') s.enableAlerts()
+  }, { capture: true })
   // Back from another tab: catch up at once rather than at the next minute.
   document.addEventListener('visibilitychange', () => {
     const s = window.Alpine && Alpine.store('notif')

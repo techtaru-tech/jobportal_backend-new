@@ -25,6 +25,18 @@
       <button type="button" x-show="$store.notif.unread > 0" @click="$store.notif.markAll()"
               class="text-caption font-semibold text-primary-dark hover:underline">Mark all as read</button>
     </div>
+    {{-- Browser notifications: shown by the browser even while you are on
+         another tab, as long as an Inthes tab is open. --}}
+    <template x-if="$store.notif.alertsState === 'default'">
+      <button type="button" @click="$store.notif.enableAlerts()"
+              class="flex w-full items-center gap-sm border-b border-hairline-divider bg-primary-light px-lg py-sm text-left">
+        <span x-html="ICONS.bell" class="shrink-0 text-primary [&>svg]:h-4 [&>svg]:w-4"></span>
+        <span class="text-bodysm font-semibold text-primary-dark">Turn on browser notifications</span>
+      </button>
+    </template>
+    <template x-if="$store.notif.alertsState === 'denied'">
+      <p class="border-b border-hairline-divider px-lg py-sm text-caption text-ink-muted">Browser notifications are blocked — allow them for this site in your browser's settings.</p>
+    </template>
 
     <div class="thin-scrollbar max-h-[min(440px,calc(100vh-180px))] overflow-y-auto">
       <template x-if="!$store.notif.loaded">

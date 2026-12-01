@@ -631,6 +631,7 @@
 
       // ── dashboard ───────────────────────────────────────────────────
       loadDashboard() {
+        this.loadAppStats()
         this.dash.busy = true
         this.dash.error = false
         this.api('/admin/dashboard?days=' + this.dash.days)
@@ -677,6 +678,17 @@
             value: fmtNumber(t.organisations.verified),
             delta: `of ${fmtNumber(t.organisations.total)} registered`,
             icon: 'badgeCheck', spark: null, trend: null },
+          // App users, employers and job seekers apart (signed in on the app).
+          ...(this.appStats ? [
+            { key: 'appEmployers', label: 'Employer app users', to: 'employers',
+              value: fmtNumber(this.appStats.recruiter.on_app),
+              delta: `of ${fmtNumber(this.appStats.recruiter.accounts)} employers · +${fmtNumber(this.appStats.recruiter.new_on_app_7_days)} this week`,
+              icon: 'smartphone', spark: null, trend: null },
+            { key: 'appSeekers', label: 'Job seeker app users', to: 'jobSeekers',
+              value: fmtNumber(this.appStats.candidate.on_app),
+              delta: `of ${fmtNumber(this.appStats.candidate.accounts)} job seekers · +${fmtNumber(this.appStats.candidate.new_on_app_7_days)} this week`,
+              icon: 'smartphone', spark: null, trend: null },
+          ] : []),
         ]
       },
 
@@ -1873,6 +1885,15 @@
        * to the second.
        */
       _startPolling() {
+        // The browser only shows a permission prompt from a click: the first
+        // one anywhere in the panel asks, so alerts are not left off because
+        // nobody found the switch inside the bell.
+        if (!this._askOnClick && this.alertsState === 'default') {
+          this._askOnClick = true
+          document.addEventListener('click', () => {
+            if (this.alertsState === 'default') this.enableDesktopAlerts()
+          }, { once: true, capture: true })
+        }
         clearInterval(this._poll)
         this._poll = setInterval(() => {
           if (!this.token) return
@@ -1881,6 +1902,7 @@
       },
 
       _poll: null,
+      _askOnClick: false,
     }
   }
 

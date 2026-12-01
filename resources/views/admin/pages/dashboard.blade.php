@@ -50,7 +50,7 @@
       <div class="space-y-xl">
 
         {{-- ── headline counters ─────────────────────────────────────── --}}
-        <div class="grid grid-cols-1 gap-md sm:grid-cols-2 xl:grid-cols-4">
+        <div class="grid grid-cols-1 gap-md sm:grid-cols-2 xl:grid-cols-3">
           <template x-for="card in dashCards()" :key="card.label">
             <button @click="go(card.to)" class="block h-full text-left">
               <div class="group relative h-full overflow-hidden rounded-card bg-surface border-hair border-hairline shadow-card p-lg
