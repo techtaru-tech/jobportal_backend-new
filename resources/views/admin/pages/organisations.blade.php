@@ -55,8 +55,8 @@
     @include('admin.partials.list-shell', [
       'state' => 'orgs',
       'loader' => 'loadOrgs',
-      'cols' => 5,
-      'placeholder' => 'Search name, GST or address…',
+      'cols' => 4,
+      'placeholder' => 'Search company name or address…',
       'emptyTitle' => 'No companies match',
       'emptyMessage' => 'Try a different search or filter.',
       'filters' => '
@@ -70,16 +70,10 @@
           </select>
           <span x-html="ICONS.chevronDown" aria-hidden="true" class="pointer-events-none absolute right-md top-1/2 -translate-y-1/2 [&>svg]:h-5 [&>svg]:w-5 text-ink-muted"></span>
         </div>
-        <button @click="orgs.dup = !orgs.dup; loadOrgs(1)"
-                :class="orgs.dup ? \'border-primary bg-primary-light font-semibold text-primary-dark\' : \'border-transparent bg-surface-muted text-ink hover:bg-hairline\'"
-                class="inline-flex shrink-0 items-center gap-xs rounded-chip border-chip px-lg py-sm text-chip whitespace-nowrap transition-colors duration-150">
-          <span x-show="orgs.dup" x-html="ICONS.check" class="[&>svg]:h-[14px] [&>svg]:w-[14px] text-primary"></span>
-          Duplicate GST
-        </button>' . view('admin.partials.list-filters', ['s' => 'orgs', 'loader' => 'loadOrgs', 'dates' => 'Joined'])->render(),
+        ' . view('admin.partials.list-filters', ['s' => 'orgs', 'loader' => 'loadOrgs', 'dates' => 'Joined'])->render(),
 
       'head' => '
         <th scope="col" class="whitespace-nowrap border-b border-hairline px-lg py-md text-kicker text-ink-muted">COMPANY</th>
-        <th scope="col" class="whitespace-nowrap border-b border-hairline px-lg py-md text-kicker text-ink-muted hidden md:table-cell">GST</th>
         <th scope="col" class="whitespace-nowrap border-b border-hairline px-lg py-md text-kicker text-ink-muted">REVIEW</th>
         <th scope="col" class="whitespace-nowrap border-b border-hairline px-lg py-md text-kicker text-ink-muted text-right">JOBS (LIVE / ALL)</th>
         <th scope="col" class="whitespace-nowrap border-b border-hairline px-lg py-md text-kicker text-ink-muted text-right hidden lg:table-cell">REGISTERED</th>',
@@ -102,9 +96,6 @@
                   <span class="block truncate text-caption text-ink-muted" x-text="row.owner?.phone || \'No owner\'"></span>
                 </div>
               </div>
-            </td>
-            <td class="px-lg py-md align-middle text-bodysm text-ink hidden md:table-cell">
-              <span class="tabular-nums" x-text="row.gst_number || \'—\'"></span>
             </td>
             <td class="px-lg py-md align-middle text-bodysm">
               <span class="inline-flex items-center rounded-field px-md py-[5px] text-tag whitespace-nowrap"

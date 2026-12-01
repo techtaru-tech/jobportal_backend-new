@@ -559,43 +559,47 @@ class OrganisationController extends ApiController
 
         $checks[] = [
             'key' => 'document',
-            'label' => 'GST certificate uploaded',
+            'label' => 'Business document uploaded',
             'status' => filled($org->document_path) ? 'pass' : 'fail',
             'detail' => filled($org->document_path)
                 ? ($org->document_name ?: 'Document on file')
                 : 'Nothing to review against — ask the employer to upload one.',
         ];
 
-        $checks[] = [
-            'key' => 'gst_format',
-            'label' => 'GST number well-formed',
-            'status' => match (true) {
-                blank($gst) => 'fail',
-                preg_match(self::GSTIN, $gst) === 1 => 'pass',
-                default => 'warn',
-            },
-            'detail' => match (true) {
-                blank($gst) => 'No GST number given.',
-                preg_match(self::GSTIN, $gst) === 1 => 'Matches the 15-character GSTIN format.',
-                default => 'Does not match the GSTIN format — check it against the certificate.',
-            },
-        ];
+        // Employers upload the GST document now, not the number: the number
+        // checks apply only to older companies that typed one in.
+        if (filled($gst)) {
+            $checks[] = [
+                'key' => 'gst_format',
+                'label' => 'GST number well-formed',
+                'status' => match (true) {
+                    blank($gst) => 'fail',
+                    preg_match(self::GSTIN, $gst) === 1 => 'pass',
+                    default => 'warn',
+                },
+                'detail' => match (true) {
+                    blank($gst) => 'No GST number given.',
+                    preg_match(self::GSTIN, $gst) === 1 => 'Matches the 15-character GSTIN format.',
+                    default => 'Does not match the GSTIN format — check it against the certificate.',
+                },
+            ];
 
-        // Labels stay neutral nouns rather than claims ("GST uniqueness", not
-        // "GST not shared"): a label that asserts the good outcome reads as a
-        // contradiction the moment the check fails and the detail says so.
-        $checks[] = [
-            'key' => 'gst_unique',
-            'label' => 'GST number uniqueness',
-            'status' => $duplicates === 0 ? 'pass' : 'warn',
-            'detail' => $duplicates === 0
-                ? 'No other employer uses this number.'
-                : sprintf(
-                    'Also used by %d other employer%s — a duplicate or a fraud signal.',
-                    $duplicates,
-                    $duplicates === 1 ? '' : 's',
-                ),
-        ];
+            // Labels stay neutral nouns rather than claims ("GST uniqueness", not
+            // "GST not shared"): a label that asserts the good outcome reads as a
+            // contradiction the moment the check fails and the detail says so.
+            $checks[] = [
+                'key' => 'gst_unique',
+                'label' => 'GST number uniqueness',
+                'status' => $duplicates === 0 ? 'pass' : 'warn',
+                'detail' => $duplicates === 0
+                    ? 'No other employer uses this number.'
+                    : sprintf(
+                        'Also used by %d other employer%s — a duplicate or a fraud signal.',
+                        $duplicates,
+                        $duplicates === 1 ? '' : 's',
+                    ),
+            ];
+        }
 
         $checks[] = [
             'key' => 'history',
