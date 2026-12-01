@@ -309,8 +309,10 @@ class ApplicantManagementTest extends TestCase
                 'date' => $date, 'time' => $time, 'type' => 'inPerson',
                 'location_or_link' => 'Amer Road, Ramganj, Jaipur, Rajasthan', 'notes' => null,
             ]);
-            $res->assertOk();
+            $res->assertOk()->assertJsonPath('data.interview.date', '2026-12-02');
         }
+        // Stored as Y-m-d — MySQL refuses "2 Dec 2026" in a DATE column.
+        $this->assertSame('2026-12-02', \DB::table('interviews')->value('date'));
     }
 
     /** §9.4 — scheduling an interview never demotes an already-selected applicant. */

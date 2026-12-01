@@ -97,6 +97,10 @@ class ApplicantController extends ApiController
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
+        // Stored as Y-m-d whatever the client sent: the app sends
+        // "4 Dec 2026", which MySQL refuses for a DATE column (a 500).
+        $validated['date'] = \Illuminate\Support\Carbon::parse($validated['date'])->toDateString();
+
         // Re-posting here replaces the existing interview — there is no
         // separate edit call.
         $application->interview()->updateOrCreate([], $validated);
