@@ -118,16 +118,37 @@ class SubscriptionController extends ApiController
      */
     public function plans(): JsonResponse
     {
-        $counts = Subscription::query()
-            ->selectRaw('plan_id, count(*) as aggregate')
-            ->groupBy('plan_id')
-            ->pluck('aggregate', 'plan_id');
-
         $audiences = [];
 
         foreach (NotificationAudience::cases() as $audience) {
             // Switched-off plans too: people may still be on them.
             $plans = PlanSettings::catalogue($audience, true);
+
+            // Who is on each paid plan right now (a lapsed one reads as
+            // Free); older ids count under the plan they now mean.
+            $counts = Subscription::query()
+                ->where('audience', $audience->value)
+                ->whereNotNull('expires_at')
+                ->where('expires_at', '>', now())
+                ->selectRaw('plan_id, count(*) as aggregate')
+                ->groupBy('plan_id')
+                ->pluck('aggregate', 'plan_id')
+                ->reduce(function (array $carry, $n, $id) {
+                    $id = \App\Models\Plan::ALIASES[$id] ?? $id;
+                    $carry[$id] = ($carry[$id] ?? 0) + (int) $n;
+
+                    return $carry;
+                }, []);
+
+            // Free: every account on this side without a paid plan running —
+            // nobody "subscribes" to Free, it is what an account starts on.
+            $accounts = \App\Models\User::query()
+                ->where('role', $audience === NotificationAudience::Recruiter ? 'recruiter' : 'candidate')
+                ->count();
+            $freePlan = collect($plans)->firstWhere('is_free', true);
+            if ($freePlan !== null) {
+                $counts[$freePlan['id']] = max(0, $accounts - array_sum($counts));
+            }
 
             $audiences[$audience->value] = array_map(fn (array $plan) => [
                 'id' => $plan['id'],

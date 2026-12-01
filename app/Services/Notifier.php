@@ -336,6 +336,12 @@ class Notifier
      */
     protected function push(User $user, AppNotification $notification): void
     {
-        $this->pushService->send($user, $notification);
+        // The notification is saved already; a push that fails for any
+        // reason must not undo the request that raised it.
+        try {
+            $this->pushService->send($user, $notification);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('[push] failed', ['error' => $e->getMessage()]);
+        }
     }
 }

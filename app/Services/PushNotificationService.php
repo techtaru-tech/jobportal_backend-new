@@ -92,6 +92,13 @@ class PushNotificationService
             // nothing is deleted here — only per-token failures below do that.
             Log::warning('[push] send failed', ['error' => $e->getMessage()]);
             return;
+        } catch (\Throwable $e) {
+            // Anything else (a network timeout, an HTTP client error) must not
+            // fail the request that raised the notification either — an
+            // interview that saved and then answered 500 looked like it never
+            // happened.
+            Log::warning('[push] send failed', ['error' => get_class($e).': '.$e->getMessage()]);
+            return;
         }
 
         $this->forgetStaleTokens($report->unknownTokens());

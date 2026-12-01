@@ -301,6 +301,18 @@ class ApplicantManagementTest extends TestCase
         $this->assertTrue($texts->contains(fn ($t) => str_contains($t, 'In person at Hawa Mahal Road')));
     }
 
+    public function test_the_apps_own_payload_schedules(): void
+    {
+        $application = $this->applicant(['name' => 'Riya Sharma']);
+        foreach ([['2 Dec 2026', "11:00\u{202F}AM"], ['2 Dec 2026', '11:00 AM']] as [$date, $time]) {
+            $res = $this->postJson("{$this->api}/recruiter/jobs/j_{$this->job->id}/applicants/{$application->reference}/interview", [
+                'date' => $date, 'time' => $time, 'type' => 'inPerson',
+                'location_or_link' => 'Amer Road, Ramganj, Jaipur, Rajasthan', 'notes' => null,
+            ]);
+            $res->assertOk();
+        }
+    }
+
     /** §9.4 — scheduling an interview never demotes an already-selected applicant. */
     public function test_scheduling_an_interview_does_not_downgrade_a_selected_applicant(): void
     {
