@@ -14,8 +14,8 @@
 <template x-if="view === 'jobFilters'">
   <div class="animate-enter-up" x-init="loadJobFilters()">
     @include('admin.partials.page-header', [
-      'kicker' => 'Job filters',
-      'title' => 'Job filters',
+      'kicker' => 'Job search filters',
+      'title' => 'Job search filters',
       'description' => 'What a candidate can narrow the job list by. The app renders exactly what is here — a filter added below appears on the next cold start, with no app release.',
     ])
 

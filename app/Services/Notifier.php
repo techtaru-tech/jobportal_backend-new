@@ -72,10 +72,16 @@ class Notifier
         $job = $application->jobPosting;
         $interview = $application->interview;
 
+        // Where, too: the address for an in-person interview; the link is in
+        // the application for an online one.
+        $where = ($interview->type?->value ?? $interview->type) === 'inPerson'
+            ? ' In person at '.\Illuminate\Support\Str::limit((string) $interview->location_or_link, 120).'.'
+            : ' Online — the meeting link is in your application.';
+
         $this->toCandidate(
             $application,
             "{$job->organisation} scheduled your {$job->title} interview for ".
-                "{$interview->date->format('d M Y')} at {$interview->time}.",
+                "{$interview->date->format('d M Y')} at {$interview->time}.".$where,
             NotificationType::ApplicationUpdate,
         );
     }

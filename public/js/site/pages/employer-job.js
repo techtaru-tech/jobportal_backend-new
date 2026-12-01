@@ -63,6 +63,7 @@ document.addEventListener('alpine:init', () => {
     moreOpen: false,
     aboutOpen: false,
     interview: blankInterview(),
+    pickingPlace: false,
 
     async init() {
       this.readUrl()
@@ -304,6 +305,21 @@ document.addEventListener('alpine:init', () => {
     },
     get interviewMinDate() { return localDay(0) },
     get interviewMaxDate() { return localDay(180) },
+    /**
+     * In person: the venue from the site's map (search, tap or drag the pin,
+     * current location), named by reverse geocoding into the Location field.
+     */
+    async pickInterviewPlace() {
+      const v = this.interview
+      // Clicks on the map dialog are "outside" the interview form; keep it open.
+      this.pickingPlace = true
+      const picked = await Inthes.pickOnMap(null, v.location_or_link || this.job?.city || '')
+      setTimeout(() => { this.pickingPlace = false }, 300)
+      if (!picked) return
+      const place = await Inthes.reverseGeocode(picked.lat, picked.lng)
+      v.location_or_link = ((place && place.address) || (picked.lat.toFixed(5) + ', ' + picked.lng.toFixed(5))).slice(0, 255)
+    },
+
     get interviewReady() { const v = this.interview; return !!(v.date && v.time && v.location_or_link.trim()) },
 
     /**

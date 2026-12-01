@@ -9,8 +9,8 @@
 <template x-if="view === 'applications'">
   <div class="animate-enter-up" x-init="loadApplications()">
     @include('admin.partials.page-header', [
-      'kicker' => 'Applications',
-      'title' => 'Applications',
+      'kicker' => 'Job applications',
+      'title' => 'Job applications',
       'description' => 'Every application, across every posting. Moving one here notifies the candidate.',
     ])
 

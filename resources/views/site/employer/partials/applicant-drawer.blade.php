@@ -272,7 +272,7 @@
 
 {{-- Schedule interview --}}
 <div x-show="interview.open" x-cloak x-transition.opacity class="fixed inset-0 z-[90] flex items-end justify-center bg-ink/40 sm:items-center sm:px-page">
-  <form @submit.prevent="scheduleInterview()" @click.outside="interview.open = false" class="max-h-[92vh] w-full max-w-[480px] overflow-y-auto rounded-t-sheet bg-surface p-xl shadow-raised animate-pop-in sm:rounded-dialog">
+  <form @submit.prevent="scheduleInterview()" @click.outside="if (!pickingPlace) interview.open = false" class="max-h-[92vh] w-full max-w-[480px] overflow-y-auto rounded-t-sheet bg-surface p-xl shadow-raised animate-pop-in sm:rounded-dialog">
     <h3 class="text-h2 text-ink">Schedule Interview</h3>
     <p class="mt-[2px] text-bodysm text-ink-secondary" x-text="'with ' + (detail ? apName(detail) : '')"></p>
     <div class="mt-lg space-y-lg">
@@ -289,8 +289,22 @@
       </div>
       <label class="block">
         <span class="wa-label"><span x-text="interview.type === 'online' ? 'Meeting link' : 'Location'"></span>@include('site.ui.mark', ['required' => true])</span>
-        <input type="text" x-model="interview.location_or_link" :placeholder="interview.type === 'online' ? 'https://meet…' : 'Ward office, 2nd floor'" class="wa-input" maxlength="255">
+        <div class="relative">
+          <input type="text" x-model="interview.location_or_link" :placeholder="interview.type === 'online' ? 'https://meet…' : 'Search on the map, or type the address'"
+                 class="wa-input" :class="interview.type === 'inPerson' && '!pr-12'" maxlength="255">
+          {{-- In person: pick the venue on a map (search, pin, current location). --}}
+          <button type="button" x-show="interview.type === 'inPerson'" title="Pick on map" aria-label="Pick on map"
+                  @click="pickInterviewPlace()"
+                  class="absolute right-xs top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-button text-primary hover:bg-primary-light">
+            @include('admin.partials.icon', ['name' => 'map', 'class' => 'h-5 w-5'])
+          </button>
+        </div>
       </label>
+      <button type="button" x-show="interview.type === 'inPerson'"
+              @click="pickInterviewPlace()"
+              class="-mt-sm inline-flex items-center gap-xs text-btnghost font-semibold text-primary hover:underline">
+        @include('admin.partials.icon', ['name' => 'mapPin', 'class' => 'h-4 w-4']) Pick location on map
+      </button>
       @include('site.ui.textarea', ['label' => 'Notes', 'model' => 'interview.notes', 'rows' => 3, 'max' => 1000, 'placeholder' => 'Anything the candidate should know…'])
       <p x-show="interview.error" x-text="interview.error" class="wa-error"></p>
     </div>

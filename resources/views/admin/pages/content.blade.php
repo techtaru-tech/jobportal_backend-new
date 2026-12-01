@@ -9,8 +9,8 @@
 <template x-if="view === 'content'">
   <div class="animate-enter-up" x-init="loadPages(); loadFaqs()">
     @include('admin.partials.page-header', [
-      'kicker' => 'Support & Legal',
-      'title' => 'Support &amp; Legal',
+      'kicker' => 'Help & legal pages',
+      'title' => 'Help &amp; legal pages',
       'description' => 'Terms, Privacy, About and Contact, plus the Help & Support FAQ list.',
     ])
 

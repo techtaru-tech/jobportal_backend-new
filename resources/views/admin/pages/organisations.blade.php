@@ -9,8 +9,8 @@
 <template x-if="view === 'organisations'">
   <div class="animate-enter-up" x-init="loadOrgs()">
     @include('admin.partials.page-header', [
-      'kicker' => 'Companies',
-      'title' => 'Companies',
+      'kicker' => 'Companies & documents',
+      'title' => 'Companies &amp; documents',
       'description' => 'Step 1: check the company document and verify the company. Step 2: approve its jobs — from its page or the Job postings tab.',
     ])
 

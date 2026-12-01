@@ -15,8 +15,8 @@
 <template x-if="view === 'notifications'">
   <div class="animate-enter-up" x-init="loadNotifications()">
     @include('admin.partials.page-header', [
-      'kicker' => 'Notifications',
-      'title' => 'Notifications',
+      'kicker' => 'Activity & alerts',
+      'title' => 'Activity &amp; alerts',
       'description' => 'Registrations, new employers and new postings — newest first.',
       'actions' => '
         <button @click="loadNotifications(notifications.meta?.page || 1)" aria-label="Refresh" title="Refresh"

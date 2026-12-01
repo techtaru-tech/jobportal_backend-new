@@ -280,6 +280,27 @@ class ApplicantManagementTest extends TestCase
             ->assertJsonPath('data.interview.date', '2026-08-20');
     }
 
+    public function test_the_candidate_is_notified_of_an_in_person_interview_with_its_address(): void
+    {
+        $application = $this->applicant(['name' => 'Riya Sharma']);
+
+        $this->postJson("{$this->api}/recruiter/jobs/j_{$this->job->id}/applicants/{$application->reference}/interview", [
+            'date' => '2026-08-20', 'time' => '11:00 AM', 'type' => 'inPerson',
+            'location_or_link' => 'Hawa Mahal Road, Jaipur, Rajasthan',
+        ])->assertOk();
+
+        $note = \App\Models\AppNotification::where('user_id', $application->user_id)
+            ->where('text', 'like', '%scheduled your%')->latest('id')->first();
+        $this->assertNotNull($note, 'the candidate gets a notification');
+        $this->assertSame('jobSeeker', $note->audience instanceof \BackedEnum ? $note->audience->value : $note->audience);
+        $this->assertStringContainsString('20 Aug 2026 at 11:00 AM', $note->text);
+        $this->assertStringContainsString('In person at Hawa Mahal Road, Jaipur, Rajasthan', $note->text);
+
+        $this->actingAs($application->candidate, 'sanctum');
+        $texts = collect($this->getJson("{$this->api}/notifications?audience=jobSeeker")->assertOk()->json('data'))->pluck('text');
+        $this->assertTrue($texts->contains(fn ($t) => str_contains($t, 'In person at Hawa Mahal Road')));
+    }
+
     /** §9.4 — scheduling an interview never demotes an already-selected applicant. */
     public function test_scheduling_an_interview_does_not_downgrade_a_selected_applicant(): void
     {

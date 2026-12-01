@@ -10,8 +10,8 @@
 <template x-if="view === 'optionLists'">
   <div class="animate-enter-up" x-init="loadOptionLists()">
     @include('admin.partials.page-header', [
-      'kicker' => 'Reference data',
-      'title' => 'Reference data',
+      'kicker' => 'Dropdown options',
+      'title' => 'Dropdown options',
       'description' => 'Skills, cities, qualifications and the rest — the lists every picker in the app is built from.',
     ])
 

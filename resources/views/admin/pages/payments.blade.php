@@ -8,8 +8,8 @@
 <template x-if="view === 'payments'">
   <div class="animate-enter-up" x-init="loadPaySettings(); loadPayments()">
     @include('admin.partials.page-header', [
-      'kicker' => 'Payments',
-      'title' => 'Payments',
+      'kicker' => 'Payments & refunds',
+      'title' => 'Payments &amp; refunds',
       'description' => 'The payment gateway for the website and the app, and every payment taken.',
     ])
 

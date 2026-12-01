@@ -8,8 +8,8 @@
 <template x-if="view === 'jobs'">
   <div class="animate-enter-up" x-init="loadJobs()">
     @include('admin.partials.page-header', [
-      'kicker' => 'Job postings',
-      'title' => 'Job postings',
+      'kicker' => 'Posted jobs',
+      'title' => 'Posted jobs',
       'description' => 'Every job in every status. The company is verified first (Companies tab); then its jobs are approved here.',
     ])
 
