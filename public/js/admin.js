@@ -31,11 +31,20 @@
    * item, surfacing work waiting to be done rather than only listing places to
    * go — the verification queue in particular is invisible otherwise.
    */
+  /** The views that show the Accounts list, and the side each one picks. */
+  const ACCOUNT_VIEWS = { users: '', employers: 'recruiter', jobSeekers: 'candidate' }
+
   const NAV = [
     { key: 'dashboard', label: 'Dashboard', icon: 'dashboard',
       keywords: ['overview', 'home', 'stats', 'metrics', 'funnel', 'analytics'] },
     { key: 'users', label: 'Accounts', icon: 'users',
       keywords: ['users', 'candidates', 'recruiters', 'people', 'profiles'] },
+    // The Accounts list with one side picked — the client's "Employer list"
+    // and "Job seeker list", each with the state / city filters.
+    { key: 'employers', label: 'Employers', icon: 'building',
+      keywords: ['employers', 'recruiters', 'hospitals', 'employer list', 'downloads'] },
+    { key: 'jobSeekers', label: 'Job seekers', icon: 'user',
+      keywords: ['job seekers', 'candidates', 'employees', 'candidate list', 'downloads'] },
     { key: 'jobs', label: 'Job postings', icon: 'briefcase',
       keywords: ['jobs', 'vacancies', 'listings', 'postings'] },
     { key: 'applications', label: 'Applications', icon: 'clipboard',
@@ -490,6 +499,15 @@
 
       // ── navigation ──────────────────────────────────────────────────
       go(key, id = null) {
+        // Employers / Job seekers are the Accounts list with its side set.
+        const side = ACCOUNT_VIEWS[key]
+        if (side !== undefined) {
+          const wasAccounts = ACCOUNT_VIEWS[this.view] !== undefined
+          if (this.users.role !== side) {
+            this.users.role = side
+            if (wasAccounts) this.$nextTick(() => this.loadUsers(1))
+          }
+        }
         this.view = key
         this._routeId = id
         this._writeHash()
@@ -911,8 +929,11 @@
 
       /** How many filters are set on a list (search and sorting aside). */
       activeFilterCount(s) {
+        // On Employers / Job seekers the side is the page, not a filter.
+        const sidePage = s === this.users && ACCOUNT_VIEWS[this.view]
         return Object.entries(s || {}).filter(([k, v]) =>
-          !FILTER_IGNORED.includes(k) && v !== '' && v !== false && v !== null && v !== undefined).length
+          !FILTER_IGNORED.includes(k) && !(sidePage && k === 'role')
+          && v !== '' && v !== false && v !== null && v !== undefined).length
       },
 
       /** Clears every filter on a list and reloads it. */
@@ -923,6 +944,7 @@
           else if (typeof s[k] === 'string') s[k] = ''
         })
         if ('orgName' in s) s.orgName = ''
+        if (s === this.users && ACCOUNT_VIEWS[this.view]) s.role = ACCOUNT_VIEWS[this.view]
         this[loader](1)
       },
 
@@ -969,7 +991,7 @@
 
       // ── jobs ────────────────────────────────────────────────────────
       // The list's filters, minus the stage — the stage chips count within them.
-      jobFilters() {
+      jobListFilters() {
         return {
           query: this.jobs.q,
           status: this.jobs.status,
@@ -984,7 +1006,7 @@
 
       loadJobs(page = 1) {
         this.loadJobStages()
-        return this.loadList(this.jobs, '/admin/jobs', { ...this.jobFilters(), stage: this.jobs.stage }, page)
+        return this.loadList(this.jobs, '/admin/jobs', { ...this.jobListFilters(), stage: this.jobs.stage }, page)
       },
 
       /** All of one company's jobs, from its page. */
@@ -1006,7 +1028,7 @@
       /** Payment × business document — the client's posting statuses. */
       loadJobStages() {
         const search = new URLSearchParams()
-        Object.entries(this.jobFilters()).forEach(([k, v]) => {
+        Object.entries(this.jobListFilters()).forEach(([k, v]) => {
           if (v === '' || v === false || v === null || v === undefined) return
           search.set(k, v === true ? '1' : v)
         })

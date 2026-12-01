@@ -6,11 +6,11 @@
   the same person routinely posts jobs and applies for them. So one row per
   human, with a facet for each side.
 --}}
-<template x-if="view === 'users'">
+<template x-if="['users', 'employers', 'jobSeekers'].includes(view)">
   <div class="animate-enter-up" x-init="loadUsers(); loadAppStats()">
     @include('admin.partials.page-header', [
       'kicker' => 'Accounts',
-      'title' => 'Accounts',
+      'title' => '<span x-text="sectionLabel()"></span>',
       'description' => 'Every employer and job seeker account. Filter by side, state, city or join date.',
     ])
 
@@ -20,14 +20,14 @@
     <template x-if="appStats">
       <div class="mb-lg">
         <div class="grid gap-md sm:grid-cols-2">
-          <button type="button" @click="users.role = 'recruiter'; users.onApp = '1'; loadUsers(1)"
+          <button type="button" x-show="view !== 'jobSeekers'" @click="users.role = 'recruiter'; users.onApp = '1'; loadUsers(1)"
                   class="rounded-card bg-surface border-hair border-hairline shadow-card p-lg text-left transition-colors duration-micro hover:border-primary">
             <span class="block text-kicker text-ink-secondary">EMPLOYERS ON THE APP</span>
             <span class="mt-xs block text-h2 font-semibold tabular-nums text-ink" x-text="fmtNumber(appStats.recruiter.on_app)"></span>
             <span class="mt-[2px] block text-caption text-ink-muted"
                   x-text="'of ' + fmtNumber(appStats.recruiter.accounts) + ' employer accounts · +' + fmtNumber(appStats.recruiter.new_on_app_7_days) + ' this week'"></span>
           </button>
-          <button type="button" @click="users.role = 'candidate'; users.onApp = '1'; loadUsers(1)"
+          <button type="button" x-show="view !== 'employers'" @click="users.role = 'candidate'; users.onApp = '1'; loadUsers(1)"
                   class="rounded-card bg-surface border-hair border-hairline shadow-card p-lg text-left transition-colors duration-micro hover:border-primary">
             <span class="block text-kicker text-ink-secondary">JOB SEEKERS ON THE APP</span>
             <span class="mt-xs block text-h2 font-semibold tabular-nums text-ink" x-text="fmtNumber(appStats.candidate.on_app)"></span>
