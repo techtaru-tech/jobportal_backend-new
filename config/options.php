@@ -670,10 +670,12 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Tokens (§1.2) — 30 days with the app silently re-issuing on 401.
+    | Tokens (§1.2) — a sign-in on the app or the website lasts a year, so
+    | nobody is sent back to the OTP screen every month. Signing out (or
+    | deleting the account) still ends it at once.
     |--------------------------------------------------------------------------
     */
-    'token_ttl_days' => 30,
+    'token_ttl_days' => (int) env('TOKEN_TTL_DAYS', 365),
 
     'pagination' => [
         'per_page' => 20,
