@@ -76,6 +76,7 @@ class DashboardController extends ApiController
                 'top_cities' => $this->topCities(),
                 'top_roles' => $this->topRoles(),
             ],
+            'logins' => $this->logins($since, $days),
             'attention' => $this->attention(),
             'recent' => $this->recent(),
         ]);
@@ -398,6 +399,74 @@ class DashboardController extends ApiController
             'jobs' => (int) $count,
             'applications' => (int) ($applications[$role] ?? 0),
         ])->values()->all();
+    }
+
+    /**
+     * Sign-ins by platform (android / ios / web), for both sides together
+     * and for each apart — the panel switches between them without a refetch.
+     *
+     * `users` is all time: distinct accounts that have ever signed in there
+     * (one person on the app and the website counts on both). `active` and
+     * `logins` are inside the window; `series` is per day.
+     *
+     * @return array<string, mixed>
+     */
+    private function logins(CarbonImmutable $since, int $days): array
+    {
+        $platforms = ['android', 'ios', 'web'];
+        $zero = array_fill_keys($platforms, 0);
+
+        $distinctAll = \Illuminate\Support\Facades\DB::table('login_events')
+            ->selectRaw('role, platform, count(distinct user_id) as n')
+            ->groupBy('role', 'platform')->get();
+        $distinctWindow = \Illuminate\Support\Facades\DB::table('login_events')
+            ->where('created_at', '>=', $since)
+            ->selectRaw('role, platform, count(distinct user_id) as n, count(*) as logins, sum(case when is_new_user then 1 else 0 end) as signups')
+            ->groupBy('role', 'platform')->get();
+        $daily = \Illuminate\Support\Facades\DB::table('login_events')
+            ->where('created_at', '>=', $since)
+            ->selectRaw('DATE(created_at) as bucket, role, platform, count(*) as n')
+            ->groupBy('bucket', 'role', 'platform')->get();
+
+        $build = function (?string $role) use ($platforms, $zero, $distinctAll, $distinctWindow, $daily, $since, $days): array {
+            $keep = fn ($row) => $role === null || $row->role === $role;
+            $sum = function ($rows, string $field) use ($keep, $zero, $platforms): array {
+                $out = $zero;
+                foreach ($rows as $row) {
+                    if ($keep($row) && in_array($row->platform, $platforms, true)) {
+                        $out[$row->platform] += (int) $row->{$field};
+                    }
+                }
+
+                return $out;
+            };
+
+            $byDay = [];
+            foreach ($daily as $row) {
+                if ($keep($row) && in_array($row->platform, $platforms, true)) {
+                    $byDay[(string) $row->bucket][$row->platform] = ($byDay[(string) $row->bucket][$row->platform] ?? 0) + (int) $row->n;
+                }
+            }
+            $series = [];
+            for ($i = 0; $i < $days; $i++) {
+                $date = $since->addDays($i)->format('Y-m-d');
+                $series[] = ['date' => $date] + array_merge($zero, $byDay[$date] ?? []);
+            }
+
+            return [
+                'users' => $sum($distinctAll, 'n'),
+                'active' => $sum($distinctWindow, 'n'),
+                'logins' => $sum($distinctWindow, 'logins'),
+                'signups' => $sum($distinctWindow, 'signups'),
+                'series' => $series,
+            ];
+        };
+
+        return [
+            'all' => $build(null),
+            'recruiter' => $build('recruiter'),
+            'candidate' => $build('candidate'),
+        ];
     }
 
     /**

@@ -66,23 +66,41 @@ class OtpService
             ->where('phone', $phone)
             ->first();
 
-        if (! $verification || ! $verification->isUsable()) {
-            throw ValidationException::withMessages([
-                'otp' => ['Incorrect or expired code.'],
-            ])->status(422);
+        // Any code sent to this phone that is still good is accepted, not
+        // only the latest. A resend (or a double tap on Send) issues a second
+        // code; an SMS that arrives late then carried the *first* code, and
+        // typing it in was refused as "incorrect or expired" — so a right
+        // code read as wrong.
+        $candidates = OtpVerification::where('phone', $phone)
+            ->whereNull('consumed_at')
+            ->where('expires_at', '>', now())
+            ->latest('id')
+            ->limit(5)
+            ->get()
+            ->filter(fn (OtpVerification $v) => $v->isUsable());
+
+        foreach ($candidates as $candidate) {
+            if ($this->matches($candidate, $code)) {
+                $candidate->forceFill(['consumed_at' => now()])->save();
+                // The others were for the same sign-in: spent with it.
+                OtpVerification::where('phone', $phone)->whereNull('consumed_at')
+                    ->whereKeyNot($candidate->id)->update(['consumed_at' => now()]);
+
+                return $candidate;
+            }
         }
 
-        $verification->increment('attempts');
+        // Wrong: count it against the code being entered, and say which
+        // problem it is — a typo needs retyping, an expired code a resend.
+        $verification?->increment('attempts');
 
-        if (! $this->matches($verification, $code)) {
-            throw ValidationException::withMessages([
-                'otp' => ['Incorrect or expired code.'],
-            ])->status(422);
-        }
+        $message = match (true) {
+            $candidates->isEmpty() && $verification !== null && $verification->isExpired() => 'This code has expired. Tap Resend to get a new one.',
+            $candidates->isEmpty() => 'This code can no longer be used. Tap Resend to get a new one.',
+            default => 'Incorrect code. Please check the SMS and try again.',
+        };
 
-        $verification->forceFill(['consumed_at' => now()])->save();
-
-        return $verification;
+        throw ValidationException::withMessages(['otp' => [$message]])->status(422);
     }
 
     private function matches(OtpVerification $verification, string $code): bool

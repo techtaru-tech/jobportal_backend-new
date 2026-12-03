@@ -213,6 +213,8 @@
           </div>
         </div>
 
+        @include('admin.partials.logins-by-platform')
+
         {{-- ── insights ───────────────────────────────────────────────── --}}
         <section>
           @include('admin.partials.section-eyebrow', [

@@ -663,9 +663,12 @@ return [
         // keeps the §2.1 default by simply not setting the env vars.
         'max_sends' => (int) env('OTP_MAX_SENDS', 3),
         'send_window_minutes' => (int) env('OTP_SEND_WINDOW_MINUTES', 10),
-        // When true, the verify endpoint also accepts this code. Dev only.
-        'debug_code' => env('OTP_DEBUG_CODE'),
-        'expose_code_in_response' => (bool) env('OTP_EXPOSE_CODE', false),
+        // A code verify also accepts, and the code echoed in the API reply —
+        // for local testing only. Both are ignored outright in production
+        // (APP_ENV=production), whatever .env says: a master code there let
+        // anyone sign in to any account.
+        'debug_code' => in_array(env('APP_ENV'), ['local', 'testing'], true) ? env('OTP_DEBUG_CODE') : null,
+        'expose_code_in_response' => in_array(env('APP_ENV'), ['local', 'testing'], true) && (bool) env('OTP_EXPOSE_CODE', false),
     ],
 
     /*

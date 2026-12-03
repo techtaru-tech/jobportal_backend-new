@@ -115,7 +115,43 @@ class AuthTest extends TestCase
             'verification_id' => $verification->verification_id,
             'role' => 'candidate',
         ])->assertStatus(422)
-            ->assertJsonPath('errors.otp.0', 'Incorrect or expired code.');
+            ->assertJsonPath('errors.otp.0', 'Incorrect code. Please check the SMS and try again.');
+    }
+
+    public function test_a_wrong_code_then_the_right_one_signs_in(): void
+    {
+        $verification = $this->issueOtp('9876543210', 'candidate', '482913');
+        $payload = ['phone' => '9876543210', 'verification_id' => $verification->verification_id, 'role' => 'candidate'];
+
+        $this->postJson("{$this->api}/auth/otp/verify", $payload + ['otp' => '000000'])->assertStatus(422);
+        $this->postJson("{$this->api}/auth/otp/verify", $payload + ['otp' => '482913'])->assertOk();
+    }
+
+    public function test_the_code_from_an_earlier_sms_still_works_after_a_resend(): void
+    {
+        $first = $this->issueOtp('9876543210', 'candidate', '111111');
+        $second = $this->issueOtp('9876543210', 'candidate', '222222');
+
+        // The late SMS carried the first code; the app holds the second id.
+        $this->postJson("{$this->api}/auth/otp/verify", [
+            'phone' => '9876543210', 'otp' => '111111',
+            'verification_id' => $second->verification_id, 'role' => 'candidate',
+        ])->assertOk();
+
+        // Both spent with that sign-in.
+        $this->assertNotNull($first->fresh()->consumed_at);
+        $this->assertNotNull($second->fresh()->consumed_at);
+    }
+
+    public function test_an_expired_code_says_so(): void
+    {
+        $verification = $this->issueOtp('9876543210', 'candidate', '482913');
+        $verification->forceFill(['expires_at' => now()->subMinute()])->save();
+
+        $this->postJson("{$this->api}/auth/otp/verify", [
+            'phone' => '9876543210', 'otp' => '482913',
+            'verification_id' => $verification->verification_id, 'role' => 'candidate',
+        ])->assertStatus(422)->assertJsonPath('errors.otp.0', 'This code has expired. Tap Resend to get a new one.');
     }
 
     public function test_an_expired_code_is_rejected(): void

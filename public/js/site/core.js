@@ -238,7 +238,7 @@
    * is dropped. Errors carry `.status` and `.errors` (field → messages).
    */
   async function api(path, opts = {}, _retried = false) {
-    const headers = Object.assign({ Accept: 'application/json' }, opts.headers || {})
+    const headers = Object.assign({ Accept: 'application/json', 'X-Client-Platform': 'web' }, opts.headers || {})
     let body = opts.body
     if (body !== undefined && !(body instanceof FormData)) {
       headers['Content-Type'] = 'application/json'
@@ -375,6 +375,21 @@
     if (pendingSignIn) { pendingSignIn.resolve(false); pendingSignIn = null }
   }
 
+  /**
+   * Puts the cursor in the code box, so the code can be typed (or pasted)
+   * straight away. Retried: the box is still fading in on the first try,
+   * and a hidden input cannot take focus.
+   */
+  function focusOtp() {
+    ;[30, 150, 350, 700].forEach((ms) => setTimeout(() => {
+      const el = document.querySelector('[data-otp-input]')
+      if (el && document.activeElement !== el && el.offsetParent !== null) {
+        el.focus({ preventScroll: true })
+        try { el.setSelectionRange(el.value.length, el.value.length) } catch (e) { /* type=text only */ }
+      }
+    }, ms))
+  }
+
   async function sendOtp() {
     const m = $auth().modal
     if (m.busy) return
@@ -389,6 +404,7 @@
       // Local/dev servers echo the code (OTP_EXPOSE_CODE) — prefill it there.
       m.otp = res.data.code ? String(res.data.code) : ''
       m.stage = 'otp'
+      focusOtp()
       m.resendIn = 24
       clearInterval(m._timer)
       m._timer = setInterval(() => { m.resendIn -= 1; if (m.resendIn <= 0) clearInterval(m._timer) }, 1000)
@@ -428,7 +444,7 @@
       window.dispatchEvent(new CustomEvent('inthes:signed-in', { detail: { isNew, role: a.user.role } }))
       toast('Signed in')
       if (pendingSignIn) { pendingSignIn.resolve(true); pendingSignIn = null }
-    } catch (e) { m.error = e.message; m.otp = '' }
+    } catch (e) { m.error = e.message; m.otp = ''; focusOtp() }
     m.busy = false
   }
 

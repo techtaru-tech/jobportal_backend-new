@@ -78,8 +78,19 @@ class AuthController extends ApiController
         // The profile row for this account's side only.
         $role === UserRole::Recruiter ? $user->contactProfile() : $user->profile();
 
+        $platform = self::clientPlatform($request);
+
+        // Where this sign-in came from, for the dashboard's platform counts.
+        \Illuminate\Support\Facades\DB::table('login_events')->insert([
+            'user_id' => $user->id,
+            'role' => $role->value,
+            'platform' => $platform,
+            'is_new_user' => $isNewUser,
+            'created_at' => now(),
+        ]);
+
         $token = $user->createToken(
-            'app',
+            $platform,
             ['*'],
             now()->addDays(config('options.token_ttl_days')),
         )->plainTextToken;
@@ -93,6 +104,26 @@ class AuthController extends ApiController
                 'is_new_user' => $isNewUser,
             ],
         ]);
+    }
+
+    /**
+     * android / ios / web. The app and the website say so in X-Client-Platform;
+     * an older app build that does not is recognised by Dart's user agent.
+     */
+    public static function clientPlatform(Request $request): string
+    {
+        $declared = strtolower((string) $request->header('X-Client-Platform'));
+        if (in_array($declared, ['android', 'ios', 'web'], true)) {
+            return $declared;
+        }
+
+        $agent = strtolower((string) $request->userAgent());
+
+        return match (true) {
+            str_contains($agent, 'dart') && str_contains($agent, 'ios') => 'ios',
+            str_contains($agent, 'dart') => 'android',
+            default => 'web',
+        };
     }
 
     /** POST /auth/refresh (§1.2) — swaps the current token for a fresh one. */
