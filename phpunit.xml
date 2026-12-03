@@ -21,6 +21,7 @@
         <env name="APP_ENV" value="testing"/>
         <!-- Tests never reach a real payment gateway, whatever .env says. -->
         <env name="PAYMENT_GATEWAY" value="test"/>
+        <env name="SMS_DRIVER" value="log"/>
         <env name="RAZORPAY_KEY_ID" value=""/>
         <env name="RAZORPAY_KEY_SECRET" value=""/>
         <env name="RAZORPAY_WEBHOOK_SECRET" value=""/>

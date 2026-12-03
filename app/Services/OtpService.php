@@ -8,15 +8,18 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
+use Throwable;
 
 /**
- * OTP issue + verify (§2). Real SMS delivery is out of scope for the spec — the
- * generated code is handed to `dispatch()`, which is the one place to wire an
- * MSG91/Twilio client.
+ * OTP issue + verify (§2). The code goes out by SMS through SmsService
+ * (SMSGuru in production, the log in dev — see config/services.php `sms`).
  */
 class OtpService
 {
+    public function __construct(private readonly SmsService $sms) {}
+
     /**
      * @return array{verification: OtpVerification, code: string}
      */
@@ -39,7 +42,15 @@ class OtpService
             'ip_address' => $ip,
         ]);
 
-        $this->dispatch($phone, $code);
+        try {
+            $this->sms->sendOtp($phone, $code);
+        } catch (Throwable $e) {
+            // A code nobody received must not count against the send limit.
+            $verification->delete();
+            Log::error('OTP SMS failed', ['phone' => $phone, 'error' => $e->getMessage()]);
+
+            throw new HttpException(503, "We couldn't send the code right now. Please try again in a minute.");
+        }
 
         return ['verification' => $verification, 'code' => $code];
     }
@@ -105,14 +116,5 @@ class OtpService
         $length = (int) config('options.otp.length');
 
         return str_pad((string) random_int(0, (10 ** $length) - 1), $length, '0', STR_PAD_LEFT);
-    }
-
-    /**
-     * Hand-off point for the SMS gateway. Until one is wired up the code is
-     * written to the log so the flow is testable end to end.
-     */
-    private function dispatch(string $phone, string $code): void
-    {
-        Log::info('OTP issued', ['phone' => $phone, 'code' => $code]);
     }
 }

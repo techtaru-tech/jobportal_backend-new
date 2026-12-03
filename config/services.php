@@ -55,6 +55,26 @@ return [
         'timeout' => (int) env('GEMINI_TIMEOUT', 30),
     ],
 
+    /*
+     * OTP SMS. `log` (default) only writes the code to the log — for local dev
+     * and tests. `smsguru` sends it through msg.smsguruonline.com on the
+     * DLT-registered template below; the text must match that template
+     * character for character or the operator drops the message.
+     */
+    'sms' => [
+        'driver' => env('SMS_DRIVER', 'log'),
+        'smsguru' => [
+            'url' => env('SMSGURU_URL', 'https://msg.smsguruonline.com/fe/api/v1/send'),
+            'username' => env('SMSGURU_USERNAME'),
+            'password' => env('SMSGURU_PASSWORD'),
+            'sender' => env('SMSGURU_SENDER', 'INTHS'),
+            'entity_id' => env('SMSGURU_ENTITY_ID'),
+            'otp_template_id' => env('SMSGURU_OTP_TEMPLATE_ID'),
+            'otp_text' => "Dear User,\nYour login OTP is {code}\nPlease do not share this OTP with anyone\nINTHES BIOTECH",
+            'timeout' => (int) env('SMSGURU_TIMEOUT', 10),
+        ],
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
