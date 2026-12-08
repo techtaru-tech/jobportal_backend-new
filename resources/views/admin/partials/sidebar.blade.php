@@ -21,7 +21,7 @@
 
   <div :class="railed ? 'justify-center px-0' : 'px-xl'"
        class="relative flex h-[64px] shrink-0 items-center gap-md border-b border-hairline-divider">
-    <button @click="go('dashboard')" title="Inthes Admin" class="flex min-w-0 items-center gap-md">
+    <button @click="go(firstAllowedView())" title="Inthes Admin" class="flex min-w-0 items-center gap-md">
       @include('admin.partials.logo', ['size' => 32])
       <span class="min-w-0" x-show="!railed">
         <span class="block text-kicker text-ink-secondary">INTHES</span>
@@ -35,7 +35,7 @@
   </div>
 
   <nav :class="railed ? 'px-sm' : 'px-md'" class="thin-scrollbar flex-1 overflow-y-auto py-md">
-    <template x-for="item in NAV" :key="item.key">
+    <template x-for="item in visibleNav()" :key="item.key">
       {{--
         Both the active-state colours and the railed spacing go through a
         single `:class`. They used to be two separate bindings (`:class` plus
@@ -93,7 +93,7 @@
       <div class="min-w-0 flex-1">
         <p class="truncate text-bodysm font-semibold text-ink" x-text="admin.name"></p>
         <p class="truncate text-caption text-ink-muted"
-           x-text="admin.can_write ? admin.role : admin.role + ' · read-only'"></p>
+           x-text="admin.role_name || admin.role"></p>
       </div>
     </div>
 

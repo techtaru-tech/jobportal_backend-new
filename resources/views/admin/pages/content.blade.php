@@ -33,17 +33,17 @@
 
           <label class="block">
             <span class="mb-[5px] block text-label text-ink-secondary">Title</span>
-            <input x-model="page.title" :disabled="!canWrite"
+            <input x-model="page.title" :disabled="!can('content.manage')"
                    class="w-full h-[50px] rounded-field bg-surface-muted px-md text-input text-ink border-hair border-transparent outline-none transition-[border-color,box-shadow] duration-micro focus:border-focus focus:border-primary focus:shadow-glow disabled:cursor-not-allowed disabled:opacity-60">
           </label>
 
           <label class="mt-md block">
             <span class="mb-[5px] block text-label text-ink-secondary">Body</span>
-            <textarea x-model="page.body" rows="10" :disabled="!canWrite"
+            <textarea x-model="page.body" rows="10" :disabled="!can('content.manage')"
                       class="w-full min-h-[92px] resize-y rounded-field bg-surface-muted px-md py-md text-input leading-normal text-ink border-hair border-transparent outline-none transition-[border-color,box-shadow] duration-micro focus:border-focus focus:border-primary focus:shadow-glow disabled:cursor-not-allowed disabled:opacity-60"></textarea>
           </label>
 
-          <button x-show="canWrite" @click="savePage(page)"
+          <button x-show="can('content.manage')" @click="savePage(page)"
                   class="mt-md inline-flex h-[42px] items-center justify-center gap-sm rounded-button px-md text-btn font-semibold
                          bg-primary text-ink-onPrimary shadow-button transition-[background-color,transform] duration-micro ease-out
                          hover:bg-primary-dark active:scale-[0.97]">
@@ -60,7 +60,7 @@
           <p class="mt-[2px] text-caption text-ink-muted">The most commonly asked question belongs first.</p>
         </div>
         <span class="red-rule h-[1px] flex-1 opacity-40" aria-hidden="true"></span>
-        <button x-show="canWrite" @click="addFaqOpen = !addFaqOpen"
+        <button x-show="can('content.manage')" @click="addFaqOpen = !addFaqOpen"
                 class="inline-flex h-[42px] shrink-0 items-center justify-center gap-sm rounded-button px-md text-btn font-semibold
                        bg-primary text-ink-onPrimary shadow-button transition-[background-color,transform] duration-micro ease-out
                        hover:bg-primary-dark active:scale-[0.97]">
@@ -103,12 +103,12 @@
         <template x-for="(faq, idx) in faqs.data" :key="faq.id">
           <div class="rounded-card overflow-hidden bg-surface border-hair border-hairline shadow-card p-lg"
                :class="!faq.is_active && 'opacity-60'">
-            <input x-model="faq.question" :disabled="!canWrite"
+            <input x-model="faq.question" :disabled="!can('content.manage')"
                    class="w-full rounded-field bg-transparent px-sm py-xs text-h5 text-ink border-hair border-transparent outline-none transition-[border-color,background-color] duration-micro hover:border-hairline focus:border-primary focus:bg-surface-muted disabled:cursor-not-allowed">
-            <textarea x-model="faq.answer" rows="2" :disabled="!canWrite"
+            <textarea x-model="faq.answer" rows="2" :disabled="!can('content.manage')"
                       class="mt-xs w-full resize-y rounded-field bg-transparent px-sm py-xs text-bodysm leading-normal text-ink-secondary border-hair border-transparent outline-none transition-[border-color,background-color] duration-micro hover:border-hairline focus:border-primary focus:bg-surface-muted disabled:cursor-not-allowed"></textarea>
 
-            <div x-show="canWrite" class="mt-md flex flex-wrap items-center gap-sm border-t border-hairline-divider pt-md">
+            <div x-show="can('content.manage')" class="mt-md flex flex-wrap items-center gap-sm border-t border-hairline-divider pt-md">
               {{-- Turning `is_active` off is what "keep the text but hide it" is
                    for; delete is a hard delete with nothing to orphan. --}}
               <label class="inline-flex cursor-pointer items-center gap-sm">

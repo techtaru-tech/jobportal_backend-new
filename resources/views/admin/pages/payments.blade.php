@@ -77,7 +77,7 @@
             <p class="rounded-field px-md py-sm text-bodysm" :class="paySettings.test.ok ? 'bg-success-bg text-success' : 'bg-danger-bg text-danger'" x-text="paySettings.test.message"></p>
           </template>
 
-          <div x-show="canWrite" class="flex flex-wrap justify-end gap-sm">
+          <div x-show="can('billing.manage')" class="flex flex-wrap justify-end gap-sm">
             <button type="button" @click="testPaySettings()" :disabled="paySettings.testing"
                     class="inline-flex h-10 items-center gap-xs rounded-button border-hair border-hairline px-lg text-btnghost font-semibold text-ink hover:bg-canvas-alt disabled:opacity-60">
               <span x-show="paySettings.testing" x-html="ICONS.loader" class="animate-spin [&>svg]:h-4 [&>svg]:w-4"></span> Test connection
@@ -153,7 +153,7 @@
         <th scope="col" class="whitespace-nowrap border-b border-hairline px-lg py-md text-kicker text-ink-muted hidden lg:table-cell">GATEWAY REF</th>',
       'body' => '
         <template x-for="row in payments.data" :key="row.id">
-          <tr @click="openUser(row.user.id)" class="border-b border-hairline-divider last:border-0 cursor-pointer transition-colors duration-micro hover:bg-canvas-alt">
+          <tr @click="openUser(row.user.id)" :class="canView(\'userDetail\') ? \'\' : \'!cursor-default\'" class="border-b border-hairline-divider last:border-0 cursor-pointer transition-colors duration-micro hover:bg-canvas-alt">
             <td class="px-lg py-md align-middle">
               <span class="block text-bodysm font-semibold text-ink" x-text="\'#\' + row.id"></span>
               <span class="block text-caption text-ink-muted" x-text="fmtDateTime(row.paid_at || row.created_at)"></span>
@@ -171,7 +171,7 @@
               <span class="inline-flex items-center rounded-field px-md py-[5px] text-tag whitespace-nowrap" :class="payStatusTone(row.status)" x-text="row.status_label"></span>
               <span x-show="row.failure_reason" class="mt-[2px] block max-w-[220px] truncate text-caption text-ink-muted" x-text="row.failure_reason"></span>
               {{-- Refunds exactly what this order was paid, whatever the plan costs today. --}}
-              <button type="button" x-show="canWrite && row.refundable" @click.stop="refundOrder(row)" :disabled="refunding === row.id"
+              <button type="button" x-show="can(\'billing.manage\') && row.refundable" @click.stop="refundOrder(row)" :disabled="refunding === row.id"
                       class="mt-xs wa-btn-ghost-sm !border-danger !text-danger hover:!bg-danger-bg"
                       x-text="refunding === row.id ? \'Refunding…\' : \'Refund \' + row.amount_label"></button>
             </td>

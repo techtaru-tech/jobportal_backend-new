@@ -7,7 +7,10 @@ use App\Models\Admin;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use App\Models\AdminRole;
+use App\Support\AdminPermissions;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -79,6 +82,27 @@ class AuthController extends ApiController
         return ApiResponse::message('Signed out.');
     }
 
+    /** POST /admin/auth/password — any admin changes their own password. */
+    public function changePassword(Request $request): JsonResponse
+    {
+        $v = $request->validate([
+            'current_password' => ['required', 'string'],
+            'password' => ['required', 'string', 'confirmed', Password::min(8)->letters()->numbers()],
+        ]);
+
+        $admin = $request->user();
+
+        if (! Hash::check($v['current_password'], $admin->password)) {
+            throw ValidationException::withMessages(['current_password' => ['Your current password is not correct.']]);
+        }
+
+        $admin->forceFill(['password' => $v['password']])->save();
+        // Every other session ends; this one carries on.
+        $admin->tokens()->whereKeyNot($admin->currentAccessToken()->id)->delete();
+
+        return ApiResponse::message('Password changed.');
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -88,9 +112,14 @@ class AuthController extends ApiController
             'id' => $admin->id,
             'name' => $admin->name,
             'email' => $admin->email,
-            'role' => $admin->role,
-            // The panel hides write controls on this rather than letting the
-            // user press them and collect a 403.
+            'role' => $admin->roleKey(),
+            'role_name' => AdminPermissions::PRESETS[$admin->roleKey()]['name']
+                ?? AdminRole::where('key', $admin->roleKey())->value('name')
+                ?? $admin->roleKey(),
+            // The panel shows only the sections these allow, and hides the
+            // change controls a role lacks, rather than collecting 403s.
+            'permissions' => $admin->permissions() === ['*'] ? AdminPermissions::all() : AdminPermissions::normalise($admin->permissions()),
+            'is_super_admin' => $admin->isSuperAdmin(),
             'can_write' => $admin->canWrite(),
             'last_login_at' => $admin->last_login_at?->toIso8601String(),
         ];

@@ -122,7 +122,7 @@
           decision and fires a push the candidate cannot be un-sent, so the
           reason is required rather than optional.
         --}}
-        <template x-if="canWrite">
+        <template x-if="can('applications.manage')">
           <div class="mb-md rounded-card border-hair border-hairline bg-surface shadow-card p-lg">
             <div class="flex items-end gap-md mb-md"><h2 class="flex-1 text-h3 text-ink">Change status</h2></div>
             <div class="flex flex-col gap-sm sm:flex-row">
@@ -205,7 +205,7 @@
             <template x-if="appDetail.data.job">
               <div class="rounded-card overflow-hidden bg-surface border-hair border-hairline shadow-card p-lg">
                 <div class="flex items-end gap-md mb-md"><h2 class="flex-1 text-h3 text-ink">Applied to</h2></div>
-                <button @click="openJob(appDetail.data.job.id)"
+                <button @click="openJob(appDetail.data.job.id)" :class="linkOff('jobDetail')"
                         class="block w-full rounded-field p-sm -m-sm text-left transition-colors duration-micro hover:bg-canvas-alt">
                   <span class="block truncate text-bodysm font-semibold text-ink" x-text="appDetail.data.job.title"></span>
                   <span class="block truncate text-caption text-ink-muted" x-text="appDetail.data.job.organisation"></span>
@@ -232,7 +232,7 @@
 
             <div class="rounded-card overflow-hidden bg-surface border-hair border-hairline shadow-card p-lg">
               <div class="flex items-end gap-md mb-md"><h2 class="flex-1 text-h3 text-ink">Candidate</h2></div>
-              <button @click="openUser(appDetail.data.candidate.id)"
+              <button @click="openUser(appDetail.data.candidate.id)" :class="linkOff('userDetail')"
                       class="flex w-full items-center justify-between gap-md rounded-field p-sm -m-sm text-left transition-colors duration-micro hover:bg-canvas-alt">
                 <span class="text-bodysm text-ink" x-text="appDetail.data.candidate.phone"></span>
                 <span x-html="ICONS.chevronRight" class="[&>svg]:h-4 [&>svg]:w-4 text-ink-muted"></span>

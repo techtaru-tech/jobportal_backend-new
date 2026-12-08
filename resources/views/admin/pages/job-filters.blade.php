@@ -38,7 +38,7 @@
             </span>
           </div>
 
-          <template x-if="canWrite">
+          <template x-if="can('catalog.manage')">
             <div class="flex flex-wrap items-center gap-sm">
               <button @click="editJobFilter(null)"
                       class="inline-flex h-[46px] items-center justify-center gap-sm rounded-button px-md text-btn font-semibold
@@ -186,7 +186,7 @@
                         <span x-text="group.type === 'min' ? ' · at least' : ' · any of'"></span>
                       </td>
                       <td class="px-lg py-md align-middle text-right">
-                        <div class="inline-flex items-center gap-xs" x-show="canWrite">
+                        <div class="inline-flex items-center gap-xs" x-show="can('catalog.manage')">
                           <button @click="editJobFilter(group)" aria-label="Edit"
                                   class="inline-flex h-8 items-center justify-center rounded-field px-sm text-caption text-ink-muted transition-colors duration-micro hover:bg-surface-muted hover:text-ink">
                             Edit

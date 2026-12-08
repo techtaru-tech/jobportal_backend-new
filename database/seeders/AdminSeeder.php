@@ -31,7 +31,7 @@ class AdminSeeder extends Seeder
                 'name' => env('ADMIN_NAME', 'Administrator'),
                 // Hashed by the model's `password` => 'hashed' cast.
                 'password' => $password,
-                'role' => 'admin',
+                'role' => 'super_admin',
                 'is_active' => true,
             ],
         );

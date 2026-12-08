@@ -52,7 +52,7 @@
         {{-- ── headline counters ─────────────────────────────────────── --}}
         <div class="grid grid-cols-1 gap-md sm:grid-cols-2 xl:grid-cols-3">
           <template x-for="card in dashCards()" :key="card.label">
-            <button @click="go(card.to)" class="block h-full text-left">
+            <button @click="go(card.to)" :class="linkOff(card.to)" class="block h-full text-left">
               <div class="group relative h-full overflow-hidden rounded-card bg-surface border-hair border-hairline shadow-card p-lg
                           transition-[box-shadow,border-color,transform] duration-micro ease-out
                           hover:-translate-y-[2px] hover:border-hairline-strong hover:shadow-raised">
@@ -191,12 +191,12 @@
           {{-- The handful of things an admin opens the panel to *do*, rather
                than to look at. Notably there is no "Add user": accounts are
                created by people signing up with an OTP. --}}
-          <div class="rounded-card overflow-hidden bg-surface border-hair border-hairline shadow-card flex flex-col">
+          <div x-show="quickActions().length" class="rounded-card overflow-hidden bg-surface border-hair border-hairline shadow-card flex flex-col">
             <div class="border-b border-hairline-divider px-lg py-md">
               <h2 class="text-h4 text-ink">Quick actions</h2>
             </div>
             <div class="flex flex-1 flex-col">
-              <template x-for="action in QUICK_ACTIONS" :key="action.label">
+              <template x-for="action in quickActions()" :key="action.label">
                 <button @click="runQuickAction(action)"
                         class="group flex flex-1 items-center gap-md border-b border-hairline-divider px-lg py-md text-left transition-colors duration-micro last:border-b-0 hover:bg-canvas-alt">
                   <span x-html="ICONS[action.icon]"
@@ -256,7 +256,7 @@
             <div class="rounded-card overflow-hidden bg-surface border-hair border-hairline shadow-card flex flex-col">
               <div class="flex items-center justify-between gap-md border-b border-hairline-divider px-lg py-md">
                 <h3 class="text-h4 text-ink">Recent applications</h3>
-                <button @click="go('applications')" class="shrink-0 rounded-button px-sm py-xs text-btnghost text-primary-dark transition-colors hover:bg-primary-light">View all</button>
+                <button @click="go('applications')" x-show="canView('applications')" class="shrink-0 rounded-button px-sm py-xs text-btnghost text-primary-dark transition-colors hover:bg-primary-light">View all</button>
               </div>
               <template x-if="(dash.data.recent.applications || []).length === 0">
                 <p class="p-lg text-bodysm text-ink-muted">Nothing yet.</p>
@@ -264,7 +264,7 @@
               <ul>
                 <template x-for="row in dash.data.recent.applications" :key="row.reference">
                   <li class="border-b border-hairline-divider last:border-0">
-                    <button @click="openApplication(row.reference)" class="flex w-full items-center gap-md px-lg py-md text-left transition-colors duration-micro hover:bg-canvas-alt">
+                    <button @click="openApplication(row.reference)" :class="linkOff('applicationDetail')" class="flex w-full items-center gap-md px-lg py-md text-left transition-colors duration-micro hover:bg-canvas-alt">
                       <span aria-hidden="true" x-text="initials(row.candidate_name)" style="font-size:11.6px"
                             class="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-logo bg-primary-light font-semibold text-primary-dark"></span>
                       <div class="min-w-0 flex-1">
@@ -284,7 +284,7 @@
             <div class="rounded-card overflow-hidden bg-surface border-hair border-hairline shadow-card flex flex-col">
               <div class="flex items-center justify-between gap-md border-b border-hairline-divider px-lg py-md">
                 <h3 class="text-h4 text-ink">Recently posted</h3>
-                <button @click="go('jobs')" class="shrink-0 rounded-button px-sm py-xs text-btnghost text-primary-dark transition-colors hover:bg-primary-light">View all</button>
+                <button @click="go('jobs')" x-show="canView('jobs')" class="shrink-0 rounded-button px-sm py-xs text-btnghost text-primary-dark transition-colors hover:bg-primary-light">View all</button>
               </div>
               <template x-if="(dash.data.recent.jobs || []).length === 0">
                 <p class="p-lg text-bodysm text-ink-muted">Nothing yet.</p>
@@ -292,7 +292,7 @@
               <ul>
                 <template x-for="row in dash.data.recent.jobs" :key="row.id">
                   <li class="border-b border-hairline-divider last:border-0">
-                    <button @click="openJob(row.id)" class="flex w-full items-center gap-md px-lg py-md text-left transition-colors duration-micro hover:bg-canvas-alt">
+                    <button @click="openJob(row.id)" :class="linkOff('jobDetail')" class="flex w-full items-center gap-md px-lg py-md text-left transition-colors duration-micro hover:bg-canvas-alt">
                       <span aria-hidden="true" x-text="initials(row.title)" style="font-size:11.6px"
                             class="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-logo bg-primary-light font-semibold text-primary-dark"></span>
                       <div class="min-w-0 flex-1">
@@ -312,7 +312,7 @@
             <div class="rounded-card overflow-hidden bg-surface border-hair border-hairline shadow-card flex flex-col">
               <div class="flex items-center justify-between gap-md border-b border-hairline-divider px-lg py-md">
                 <h3 class="text-h4 text-ink">New accounts</h3>
-                <button @click="go('users')" class="shrink-0 rounded-button px-sm py-xs text-btnghost text-primary-dark transition-colors hover:bg-primary-light">View all</button>
+                <button @click="go('users')" x-show="canView('users')" class="shrink-0 rounded-button px-sm py-xs text-btnghost text-primary-dark transition-colors hover:bg-primary-light">View all</button>
               </div>
               <template x-if="(dash.data.recent.users || []).length === 0">
                 <p class="p-lg text-bodysm text-ink-muted">Nothing yet.</p>
@@ -320,7 +320,7 @@
               <ul>
                 <template x-for="row in dash.data.recent.users" :key="row.id">
                   <li class="border-b border-hairline-divider last:border-0">
-                    <button @click="openUser(row.id)" class="flex w-full items-center gap-md px-lg py-md text-left transition-colors duration-micro hover:bg-canvas-alt">
+                    <button @click="openUser(row.id)" :class="linkOff('userDetail')" class="flex w-full items-center gap-md px-lg py-md text-left transition-colors duration-micro hover:bg-canvas-alt">
                       <span aria-hidden="true" x-html="initials(row.name) || ICONS.users.replace('<svg', '<svg style=width:15px;height:15px')" style="font-size:11.6px"
                             class="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-logo bg-primary-light font-semibold text-primary-dark"></span>
                       <div class="min-w-0 flex-1">

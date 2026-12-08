@@ -29,7 +29,7 @@
          rather than a record. Counted from the live tables, so it does not
          drift with whatever page happens to be showing. --}}
     <template x-if="notifications.data && actionTotal > 0">
-      <button @click="orgs.state = 'pending'; go('organisations')"
+      <button @click="orgs.state = 'pending'; go('organisations')" x-show="canView('organisations')"
               class="mb-lg flex w-full items-center justify-between gap-md rounded-card border-hair border-primary-line bg-primary-light p-lg text-left transition-colors duration-micro hover:bg-primary-light/70">
         <div class="flex min-w-0 items-center gap-md">
           <span class="relative flex h-2 w-2 shrink-0">

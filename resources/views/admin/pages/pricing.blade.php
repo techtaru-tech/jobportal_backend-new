@@ -28,7 +28,7 @@
                   <span class="block text-kicker text-ink-secondary" x-text="side.title"></span>
                   <span class="block text-caption text-ink-muted" x-text="side.hint"></span>
                 </div>
-                <button type="button" x-show="canWrite" @click="openPlanEditor(side.key)" class="wa-btn-sm shrink-0">
+                <button type="button" x-show="can('billing.manage')" @click="openPlanEditor(side.key)" class="wa-btn-sm shrink-0">
                   <span x-html="ICONS.plus" class="[&>svg]:h-4 [&>svg]:w-4"></span> Add plan
                 </button>
               </div>
@@ -57,7 +57,7 @@
                       </p>
                       <p class="text-caption text-ink-muted" x-text="plan.sold ? plan.sold + ' bought' : 'Not bought yet'"></p>
                     </div>
-                    <div class="flex shrink-0 items-center gap-sm" x-show="canWrite">
+                    <div class="flex shrink-0 items-center gap-sm" x-show="can('billing.manage')">
                       <button type="button" @click="openPlanEditor(side.key, plan)" class="wa-btn-ghost-sm">Edit</button>
                       <button type="button" @click="togglePlanActive(plan)" :disabled="pricing.rowBusy === plan.id" class="wa-btn-ghost-sm"
                               :class="plan.is_active && '!border-danger !text-danger hover:!bg-danger-bg'"
@@ -88,26 +88,26 @@
           <div class="grid gap-md p-lg sm:grid-cols-2 lg:grid-cols-4">
             <label class="block">
               <span class="block text-caption text-ink-muted">Free job posts per employer</span>
-              <input type="number" min="0" step="1" :disabled="!canWrite" x-model.number="pricing.form.recruiter_free_jobs"
+              <input type="number" min="0" step="1" :disabled="!can('billing.manage')" x-model.number="pricing.form.recruiter_free_jobs"
                      class="mt-xs h-[42px] w-full rounded-field bg-surface-muted px-md text-input text-ink border-hair border-hairline outline-none focus:border-primary">
             </label>
             <label class="block">
               <span class="block text-caption text-ink-muted">Each job stays live (days)</span>
-              <input type="number" min="1" step="1" :disabled="!canWrite" x-model.number="pricing.form.job_live_days"
+              <input type="number" min="1" step="1" :disabled="!can('billing.manage')" x-model.number="pricing.form.job_live_days"
                      class="mt-xs h-[42px] w-full rounded-field bg-surface-muted px-md text-input text-ink border-hair border-hairline outline-none focus:border-primary">
             </label>
             <label class="block">
               <span class="block text-caption text-ink-muted">Free applications per job seeker</span>
-              <input type="number" min="0" step="1" :disabled="!canWrite" x-model.number="pricing.form.seeker_free_applications"
+              <input type="number" min="0" step="1" :disabled="!can('billing.manage')" x-model.number="pricing.form.seeker_free_applications"
                      class="mt-xs h-[42px] w-full rounded-field bg-surface-muted px-md text-input text-ink border-hair border-hairline outline-none focus:border-primary">
             </label>
             <label class="block">
               <span class="block text-caption text-ink-muted">Watermark-free resume ₹ (incl. GST)</span>
-              <input type="number" min="1" step="1" :disabled="!canWrite" x-model.number="pricing.form.resume_price"
+              <input type="number" min="1" step="1" :disabled="!can('billing.manage')" x-model.number="pricing.form.resume_price"
                      class="mt-xs h-[42px] w-full rounded-field bg-surface-muted px-md text-input text-ink border-hair border-hairline outline-none focus:border-primary">
             </label>
           </div>
-          <div class="flex justify-end border-t border-hairline-divider px-lg py-md" x-show="canWrite">
+          <div class="flex justify-end border-t border-hairline-divider px-lg py-md" x-show="can('billing.manage')">
             <button type="button" @click="savePricing()" :disabled="pricing.saving" class="wa-btn-sm" x-text="pricing.saving ? 'Saving…' : 'Save settings'"></button>
           </div>
         </section>

@@ -22,7 +22,7 @@ abstract class TestCase extends BaseTestCase
      * `$role` of `'viewer'` produces a read-only operator, for asserting that
      * writes are refused.
      */
-    protected function actingAsAdmin(string $role = 'admin'): Admin
+    protected function actingAsAdmin(string $role = 'super_admin'): Admin
     {
         $admin = Admin::create([
             'name' => 'Test Operator',

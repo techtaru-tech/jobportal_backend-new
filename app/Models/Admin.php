@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use App\Support\AdminPermissions;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Laravel\Sanctum\HasApiTokens;
@@ -44,15 +45,60 @@ class Admin extends Authenticatable
         return $this->hasMany(AdminAuditLog::class)->latest();
     }
 
+    /** The role key, with the pre-roles `admin` read as super admin. */
+    public function roleKey(): string
+    {
+        return AdminPermissions::LEGACY_ALIASES[$this->role] ?? (string) $this->role;
+    }
+
+    public function isSuperAdmin(): bool
+    {
+        return $this->roleKey() === AdminPermissions::SUPER_ADMIN;
+    }
+
+    /** @var list<string>|null */
+    private ?array $resolvedPermissions = null;
+
     /**
-     * Whether this operator may change things, as opposed to only read them.
+     * What this operator's role allows. A preset role comes from code, a
+     * custom one from `admin_roles`; an unknown role allows nothing.
      *
-     * `viewer` exists so support staff can be given the panel without being
-     * able to verify an employer or move somebody's application — both of
-     * which are user-visible and effectively irreversible.
+     * @return list<string>
      */
+    public function permissions(): array
+    {
+        if ($this->resolvedPermissions !== null) {
+            return $this->resolvedPermissions;
+        }
+
+        $key = $this->roleKey();
+        $preset = AdminPermissions::PRESETS[$key] ?? null;
+        $perms = $preset['permissions']
+            ?? AdminRole::where('key', $key)->value('permissions')
+            ?? [];
+
+        if (is_string($perms)) {
+            $perms = json_decode($perms, true) ?: [];
+        }
+
+        return $this->resolvedPermissions = array_values($perms);
+    }
+
+    /** Named so it does not shadow Authorizable::can(). */
+    public function hasPermission(string $permission): bool
+    {
+        return AdminPermissions::allows($this->permissions(), $permission);
+    }
+
+    /** Whether this operator may change anything at all. */
     public function canWrite(): bool
     {
-        return $this->role !== 'viewer';
+        foreach ($this->permissions() as $p) {
+            if ($p === '*' || str_ends_with($p, '.manage')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

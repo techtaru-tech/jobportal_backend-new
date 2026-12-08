@@ -212,9 +212,9 @@ Route::prefix('v1')->group(function () {
     | second check is what stops an ordinary app user's token — every one of
     | which is minted with abilities `['*']` — from satisfying these routes.
     |
-    | `admin:write` additionally rejects read-only operators, so support staff
-    | can be given the panel without being able to verify an employer or move
-    | somebody's application.
+    | Each route then names the section permission it needs (`admin:jobs.view`,
+    | `admin:jobs.manage`), checked against the operator's role — see
+    | App\Support\AdminPermissions and the Team page.
     */
     Route::prefix('admin')->group(function () {
         // Tighter than the app's OTP endpoints: this one takes a password, and
@@ -225,98 +225,90 @@ Route::prefix('v1')->group(function () {
         Route::middleware(['auth:sanctum', 'admin'])->group(function () {
             Route::get('auth/me', [Admin\AuthController::class, 'me']);
             Route::post('auth/logout', [Admin\AuthController::class, 'logout']);
-
-            Route::get('dashboard', Admin\DashboardController::class);
-
-            /* Accounts — one list for both sides; see the controller docblock. */
-            Route::get('users', [Admin\UserController::class, 'index']);
-            Route::get('users/app-stats', [Admin\UserController::class, 'appStats']);
-            Route::get('places', [Admin\UserController::class, 'places']);
-            Route::get('users/{userId}', [Admin\UserController::class, 'show']);
-
-            Route::get('jobs', [Admin\JobPostingController::class, 'index']);
-            Route::get('jobs/stages', [Admin\JobPostingController::class, 'stages']);
-            Route::get('jobs/{jobId}', [Admin\JobPostingController::class, 'show']);
-
-            Route::get('applications', [Admin\ApplicationController::class, 'index']);
-            Route::get('applications/{reference}', [Admin\ApplicationController::class, 'show']);
-
-            Route::get('organisations', [Admin\OrganisationController::class, 'index']);
-            Route::get('organisations/{organisationId}', [Admin\OrganisationController::class, 'show']);
+            Route::post('auth/password', [Admin\AuthController::class, 'changePassword']);
 
             /*
-             * What has happened on the platform, newest first — registrations,
-             * new employers, new postings — plus aggregate push-delivery
-             * health. See `NotificationController`.
-             *
-             * This replaced an `alerts` queue that had grown into two unrelated
-             * screens at once: things that happened, and data-quality warnings
-             * about *applications* (stuck, selected-without-interview,
-             * no-applicants). The second half was the larger one and none of it
-             * was an admin's work — an application belongs to the recruiter who
-             * owns the posting.
-             *
-             * Still no per-user notification list. `app_notifications` is the
-             * *users'* inbox, addressed to candidates and recruiters; an admin
-             * is not a recipient of any of it, and listing those rows put
-             * private per-person messages in front of staff while telling them
-             * nothing about their own work. Only the aggregate counts appear,
-             * as `delivery`.
-             *
-             * Still no `conversations` list either: the panel does not read
-             * message content (see `AdminPanelTest`), and a thread index
-             * without content was a roster of who is talking to whom that no
-             * admin task needed.
+             * Role-based: every route names the section permission it needs
+             * (App\Support\AdminPermissions). `view` reads, `manage` changes —
+             * and every change is visible to end users.
              */
-            Route::get('notifications', Admin\NotificationController::class);
+            Route::get('dashboard', Admin\DashboardController::class)->middleware('admin:dashboard.view');
 
-            Route::get('subscriptions', [Admin\SubscriptionController::class, 'index']);
-            Route::get('subscriptions/plans', [Admin\SubscriptionController::class, 'plans']);
+            /* Accounts — one list for both sides; see the controller docblock. */
+            Route::middleware('admin:users.view')->group(function () {
+                Route::get('users', [Admin\UserController::class, 'index']);
+                Route::get('users/app-stats', [Admin\UserController::class, 'appStats']);
+                Route::get('places', [Admin\UserController::class, 'places']);
+                Route::get('users/{userId}', [Admin\UserController::class, 'show']);
+            });
+            Route::post('users/{userId}/revoke-tokens', [Admin\UserController::class, 'revokeTokens'])
+                ->middleware('admin:users.manage');
 
-            // Post a Job ▸ Choose plan — the price grid.
-            Route::get('plans', [Admin\PlanController::class, 'index']);
-            Route::get('payments', [Admin\PaymentController::class, 'index']);
-            Route::get('payments/settings', [Admin\PaymentController::class, 'settings']);
-
-            Route::get('option-lists', [Admin\OptionListController::class, 'index']);
-            Route::get('option-lists/{list}', [Admin\OptionListController::class, 'show']);
-
-            // The filter sheet the app draws, as data — groups, not values.
-            Route::get('job-filters', [Admin\JobFilterController::class, 'index']);
-
-            Route::get('content/pages', [Admin\ContentController::class, 'pages']);
-            Route::get('content/pages/{slug}', [Admin\ContentController::class, 'showPage']);
-            Route::get('content/faqs', [Admin\ContentController::class, 'faqs']);
-
-            Route::get('audit-logs', [Admin\AuditLogController::class, 'index']);
-            Route::get('audit-logs/actions', [Admin\AuditLogController::class, 'actions']);
-
-            /* Writes — every one of these is visible to end users. */
-            Route::middleware('admin:write')->group(function () {
-                Route::post('users/{userId}/revoke-tokens', [Admin\UserController::class, 'revokeTokens']);
-
+            Route::middleware('admin:jobs.view')->group(function () {
+                Route::get('jobs', [Admin\JobPostingController::class, 'index']);
+                Route::get('jobs/stages', [Admin\JobPostingController::class, 'stages']);
+                Route::get('jobs/{jobId}', [Admin\JobPostingController::class, 'show']);
+            });
+            Route::middleware('admin:jobs.manage')->group(function () {
                 Route::patch('jobs/{jobId}/status', [Admin\JobPostingController::class, 'updateStatus']);
                 Route::patch('jobs/{jobId}/expiry', [Admin\JobPostingController::class, 'updateExpiry']);
                 // The review queue. Every posting is created `pending_approval`
                 // and reaches candidates only through `approve`.
                 Route::post('jobs/{jobId}/approve', [Admin\JobPostingController::class, 'approve']);
                 Route::post('jobs/{jobId}/reject', [Admin\JobPostingController::class, 'reject']);
+            });
 
+            Route::middleware('admin:applications.view')->group(function () {
+                Route::get('applications', [Admin\ApplicationController::class, 'index']);
+                Route::get('applications/{reference}', [Admin\ApplicationController::class, 'show']);
+            });
+            Route::patch('applications/{reference}/status', [Admin\ApplicationController::class, 'updateStatus'])
+                ->middleware('admin:applications.manage');
+
+            Route::middleware('admin:organisations.view')->group(function () {
+                Route::get('organisations', [Admin\OrganisationController::class, 'index']);
+                Route::get('organisations/{organisationId}', [Admin\OrganisationController::class, 'show']);
+            });
+            Route::middleware('admin:organisations.manage')->group(function () {
+                Route::post('organisations/remind-documents', [Admin\OrganisationController::class, 'remindDocuments']);
+                Route::post('organisations/{organisationId}/document', [Admin\OrganisationController::class, 'uploadDocument']);
+                Route::post('organisations/{organisationId}/verify', [Admin\OrganisationController::class, 'verify']);
+                Route::post('organisations/{organisationId}/unverify', [Admin\OrganisationController::class, 'unverify']);
+                Route::post('organisations/{organisationId}/approve-jobs', [Admin\OrganisationController::class, 'approveJobs']);
+            });
+
+            /*
+             * What has happened on the platform — registrations, new
+             * employers, new postings — plus aggregate push-delivery health.
+             * No per-user inbox and no conversation list: see
+             * `NotificationController` and `AdminPanelTest`.
+             */
+            Route::get('notifications', Admin\NotificationController::class)->middleware('admin:activity.view');
+
+            Route::middleware('admin:billing.view')->group(function () {
+                Route::get('subscriptions', [Admin\SubscriptionController::class, 'index']);
+                Route::get('subscriptions/plans', [Admin\SubscriptionController::class, 'plans']);
+                // Post a Job ▸ Choose plan — the price grid.
+                Route::get('plans', [Admin\PlanController::class, 'index']);
+                Route::get('payments', [Admin\PaymentController::class, 'index']);
+                Route::get('payments/settings', [Admin\PaymentController::class, 'settings']);
+            });
+            Route::middleware('admin:billing.manage')->group(function () {
                 Route::put('plans', [Admin\PlanController::class, 'update']);
                 Route::post('plans/items', [Admin\PlanController::class, 'store']);
                 Route::patch('plans/items/{plan}', [Admin\PlanController::class, 'updatePlan'])->whereNumber('plan');
                 Route::delete('plans/items/{plan}', [Admin\PlanController::class, 'destroy'])->whereNumber('plan');
                 Route::post('payments/settings/test', [Admin\PaymentController::class, 'testConnection']);
                 Route::post('payments/{order}/refund', [Admin\PaymentController::class, 'refund'])->whereNumber('order');
+            });
 
-                Route::patch('applications/{reference}/status', [Admin\ApplicationController::class, 'updateStatus']);
-
-                Route::post('organisations/remind-documents', [Admin\OrganisationController::class, 'remindDocuments']);
-                Route::post('organisations/{organisationId}/document', [Admin\OrganisationController::class, 'uploadDocument']);
-                Route::post('organisations/{organisationId}/verify', [Admin\OrganisationController::class, 'verify']);
-                Route::post('organisations/{organisationId}/unverify', [Admin\OrganisationController::class, 'unverify']);
-                Route::post('organisations/{organisationId}/approve-jobs', [Admin\OrganisationController::class, 'approveJobs']);
-
+            Route::middleware('admin:catalog.view')->group(function () {
+                Route::get('option-lists', [Admin\OptionListController::class, 'index']);
+                Route::get('option-lists/{list}', [Admin\OptionListController::class, 'show']);
+                // The filter sheet the app draws, as data — groups, not values.
+                Route::get('job-filters', [Admin\JobFilterController::class, 'index']);
+            });
+            Route::middleware('admin:catalog.manage')->group(function () {
                 Route::post('option-lists/{list}/items', [Admin\OptionListController::class, 'store']);
                 Route::patch('option-lists/{list}/items/{itemId}', [Admin\OptionListController::class, 'update']);
                 Route::delete('option-lists/{list}/items/{itemId}', [Admin\OptionListController::class, 'destroy']);
@@ -330,12 +322,38 @@ Route::prefix('v1')->group(function () {
                 Route::delete('job-filters/override', [Admin\JobFilterController::class, 'resetToDefault']);
                 Route::patch('job-filters/{id}', [Admin\JobFilterController::class, 'update']);
                 Route::delete('job-filters/{id}', [Admin\JobFilterController::class, 'destroy']);
+            });
 
+            Route::middleware('admin:content.view')->group(function () {
+                Route::get('content/pages', [Admin\ContentController::class, 'pages']);
+                Route::get('content/pages/{slug}', [Admin\ContentController::class, 'showPage']);
+                Route::get('content/faqs', [Admin\ContentController::class, 'faqs']);
+            });
+            Route::middleware('admin:content.manage')->group(function () {
                 Route::patch('content/pages/{slug}', [Admin\ContentController::class, 'updatePage']);
                 Route::post('content/faqs', [Admin\ContentController::class, 'storeFaq']);
+                Route::put('content/faqs/reorder', [Admin\ContentController::class, 'reorderFaqs']);
                 Route::patch('content/faqs/{faqId}', [Admin\ContentController::class, 'updateFaq']);
                 Route::delete('content/faqs/{faqId}', [Admin\ContentController::class, 'destroyFaq']);
-                Route::put('content/faqs/reorder', [Admin\ContentController::class, 'reorderFaqs']);
+            });
+
+            Route::middleware('admin:audit.view')->group(function () {
+                Route::get('audit-logs', [Admin\AuditLogController::class, 'index']);
+                Route::get('audit-logs/actions', [Admin\AuditLogController::class, 'actions']);
+            });
+
+            /* The admin team: who can sign in to this panel, and as what. */
+            Route::middleware('admin:team.view')->group(function () {
+                Route::get('team/admins', [Admin\TeamController::class, 'admins']);
+                Route::get('team/roles', [Admin\TeamController::class, 'roles']);
+            });
+            Route::middleware('admin:team.manage')->group(function () {
+                Route::post('team/admins', [Admin\TeamController::class, 'storeAdmin']);
+                Route::patch('team/admins/{admin}', [Admin\TeamController::class, 'updateAdmin'])->whereNumber('admin');
+                Route::delete('team/admins/{admin}', [Admin\TeamController::class, 'destroyAdmin'])->whereNumber('admin');
+                Route::post('team/roles', [Admin\TeamController::class, 'storeRole']);
+                Route::patch('team/roles/{role}', [Admin\TeamController::class, 'updateRole'])->whereNumber('role');
+                Route::delete('team/roles/{role}', [Admin\TeamController::class, 'destroyRole'])->whereNumber('role');
             });
         });
     });

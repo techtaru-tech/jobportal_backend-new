@@ -168,7 +168,7 @@
           </div>
           {{-- The one account-level action worth having: reversible (they sign
                in again with an OTP) and the only remedy for a lost phone. --}}
-          <button x-show="canWrite" @click="revokeTokens()"
+          <button x-show="can('users.manage')" @click="revokeTokens()"
                   class="inline-flex h-[42px] items-center justify-center gap-sm rounded-button px-md text-btn font-semibold
                          bg-surface text-danger border-btn border-danger transition-[background-color,transform] duration-micro ease-out
                          hover:bg-danger-bg active:scale-[0.97]">
@@ -230,7 +230,7 @@
             <ul class="max-h-[420px] overflow-y-auto thin-scrollbar">
               <template x-for="row in userDetail.data.applications" :key="row.reference">
                 <li class="border-b border-hairline-divider last:border-0">
-                  <button @click="openApplication(row.reference)"
+                  <button @click="openApplication(row.reference)" :class="linkOff('applicationDetail')"
                           class="flex w-full items-center justify-between gap-md px-lg py-md text-left transition-colors duration-micro hover:bg-canvas-alt">
                     <span class="min-w-0">
                       <span class="block truncate text-bodysm font-semibold text-ink" x-text="row.job?.title || '—'"></span>
@@ -253,7 +253,7 @@
               <ul>
                 <template x-for="org in userDetail.data.recruiter.organisations" :key="org.id">
                   <li class="border-b border-hairline-divider last:border-0">
-                    <button @click="openOrganisation(org.id)"
+                    <button @click="openOrganisation(org.id)" :class="linkOff('organisationDetail')"
                             class="flex w-full items-center justify-between gap-md px-lg py-md text-left transition-colors duration-micro hover:bg-canvas-alt">
                       <span class="min-w-0 truncate text-bodysm font-semibold text-ink" x-text="org.name"></span>
                       <span class="inline-flex items-center rounded-field px-md py-[5px] text-tag whitespace-nowrap"
@@ -269,7 +269,7 @@
               <ul>
                 <template x-for="job in userDetail.data.recruiter.jobs" :key="job.id">
                   <li class="border-b border-hairline-divider last:border-0">
-                    <button @click="openJob(job.id)"
+                    <button @click="openJob(job.id)" :class="linkOff('jobDetail')"
                             class="flex w-full items-center justify-between gap-md px-lg py-md text-left transition-colors duration-micro hover:bg-canvas-alt">
                       <span class="min-w-0">
                         <span class="block truncate text-bodysm font-semibold text-ink" x-text="job.title"></span>

@@ -35,7 +35,7 @@
         <p class="flex-1 text-bodysm text-primary-dark">
           Showing all jobs of <span class="font-semibold" x-text="jobs.orgName"></span>
         </p>
-        <button @click="openOrganisation(jobs.org)" class="text-bodysm font-semibold text-primary-dark hover:underline">Open company</button>
+        <button @click="openOrganisation(jobs.org)" x-show="canView('organisationDetail')" class="text-bodysm font-semibold text-primary-dark hover:underline">Open company</button>
         <button @click="clearJobCompany()" class="text-bodysm text-ink-secondary hover:underline">Show all companies</button>
       </div>
     </template>
@@ -105,7 +105,7 @@
               </span>
             </td>
             <td class="px-lg py-md align-middle text-bodysm text-ink hidden md:table-cell">
-              <button type="button" @click.stop="row.organisation_id && openOrganisation(row.organisation_id)"
+              <button type="button" @click.stop="row.organisation_id && openOrganisation(row.organisation_id)" :class="linkOff(\'organisationDetail\')"
                       class="flex max-w-full items-center gap-xs text-left hover:text-primary-dark">
                 <span class="truncate" x-text="row.organisation"></span>
                 <span x-show="row.organisation_verified" x-html="ICONS.badgeCheck" class="[&>svg]:h-[14px] [&>svg]:w-[14px] shrink-0 text-primary" title="Verified company"></span>
@@ -116,7 +116,7 @@
               <span x-html="statusDot(row.status, \'job\')"></span>
               <span class="mt-[2px] block text-caption text-ink-secondary" x-text="row.stage_label"></span>
               <span x-show="row.plan" class="block text-caption text-ink-muted" x-text="row.plan"></span>
-              <template x-if="canWrite && [\'active\', \'paused\', \'expired\', \'closed\'].includes(row.status)">
+              <template x-if="can(\'jobs.manage\') && [\'active\', \'paused\', \'expired\', \'closed\'].includes(row.status)">
                 <button type="button" @click.stop="toggleJobLive(row, () => loadJobs(jobs.meta?.current_page || 1))"
                         :class="row.status === \'active\' ? \'!border-danger !text-danger hover:!bg-danger-bg\' : \'\'"
                         class="mt-xs wa-btn-ghost-sm" x-text="row.status === \'active\' ? \'Deactivate\' : \'Activate\'"></button>
@@ -155,7 +155,7 @@
             <div class="mt-sm flex flex-wrap items-center gap-sm">
               <span x-html="statusDot(jobDetail.data.job.status, 'job')"></span>
               {{-- Switch the posting on or off for job seekers. --}}
-              <template x-if="canWrite && ['active', 'paused', 'expired', 'closed'].includes(jobDetail.data.job.status)">
+              <template x-if="can('jobs.manage') && ['active', 'paused', 'expired', 'closed'].includes(jobDetail.data.job.status)">
                 <button type="button" @click="toggleJobLive(jobDetail.data.job, () => openJob(jobDetail.data.job.id))"
                         :class="jobDetail.data.job.status === 'active' ? '!border-danger !text-danger hover:!bg-danger-bg' : ''"
                         class="wa-btn-ghost-sm" x-text="jobDetail.data.job.status === 'active' ? 'Deactivate job' : 'Activate job'"></button>
@@ -176,7 +176,7 @@
         {{-- The company comes first: verify it, then approve. Or approve
              without the document — live for `document_grace_days` while the
              employer is reminded, then hidden until the document arrives. --}}
-        <template x-if="jobDetail.data.job.awaiting_review && !jobDetail.data.job.can_approve && canWrite">
+        <template x-if="jobDetail.data.job.awaiting_review && !jobDetail.data.job.can_approve && can('jobs.manage')">
           <div class="mb-md flex flex-wrap items-center justify-between gap-md rounded-card border-hair border-warning/40 bg-warning-bg p-lg">
             <div class="min-w-0">
               <p class="text-bodysm font-semibold text-warning">The company is not verified yet.</p>
@@ -196,7 +196,7 @@
                 </button>
               </template>
               <template x-if="jobDetail.data.employer">
-                <button @click="openOrganisation(jobDetail.data.employer.id)"
+                <button @click="openOrganisation(jobDetail.data.employer.id)" x-show="canView('organisationDetail')"
                         class="inline-flex h-[42px] items-center justify-center gap-sm rounded-button px-md text-btn font-semibold
                                bg-primary text-ink-onPrimary shadow-button transition-[background-color,transform] duration-micro ease-out
                                hover:bg-primary-dark active:scale-[0.97]">
@@ -226,7 +226,7 @@
           </div>
         </template>
 
-        <template x-if="jobDetail.data.job.awaiting_review && jobDetail.data.job.can_approve && canWrite">
+        <template x-if="jobDetail.data.job.awaiting_review && jobDetail.data.job.can_approve && can('jobs.manage')">
           <div class="mb-md flex flex-wrap items-center justify-between gap-md rounded-card border-hair border-primary-line bg-primary-light p-lg">
             <div class="min-w-0">
               <p class="text-bodysm font-semibold text-primary-dark">This job is waiting for approval.</p>
@@ -336,7 +336,7 @@
               <ul class="max-h-[460px] overflow-y-auto thin-scrollbar">
                 <template x-for="row in jobDetail.data.applications" :key="row.reference">
                   <li class="border-b border-hairline-divider last:border-0">
-                    <button @click="openApplication(row.reference)"
+                    <button @click="openApplication(row.reference)" :class="linkOff('applicationDetail')"
                             class="flex w-full items-center gap-md px-lg py-md text-left transition-colors duration-micro hover:bg-canvas-alt">
                       <span aria-hidden="true" x-text="initials(row.candidate_name)" style="font-size:11.6px"
                             class="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-logo bg-primary-light font-semibold text-primary-dark"></span>
@@ -357,7 +357,7 @@
             {{-- Admin overrides. Unlike the recruiter endpoint this accepts any
                  status, including moves out of states the owner cannot leave —
                  that is the point of an override, and every one is audited. --}}
-            <template x-if="canWrite">
+            <template x-if="can('jobs.manage')">
               <div class="rounded-card overflow-hidden bg-surface border-hair border-hairline shadow-card p-lg">
                 <div class="flex items-end gap-md mb-md"><h2 class="flex-1 text-h3 text-ink">Admin controls</h2></div>
                 <div class="space-y-md">
@@ -406,7 +406,7 @@
             <div class="rounded-card overflow-hidden bg-surface border-hair border-hairline shadow-card p-lg">
               <div class="flex items-end gap-md mb-md"><h2 class="flex-1 text-h3 text-ink">Company</h2></div>
               <template x-if="jobDetail.data.employer">
-                <button @click="openOrganisation(jobDetail.data.employer.id)"
+                <button @click="openOrganisation(jobDetail.data.employer.id)" :class="linkOff('organisationDetail')"
                         class="flex w-full items-center gap-md rounded-field p-sm -m-sm text-left transition-colors duration-micro hover:bg-canvas-alt">
                   <span aria-hidden="true" x-text="initials(jobDetail.data.employer.name)" style="font-size:13.6px"
                         class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-logo bg-primary-light font-semibold text-primary-dark"></span>
@@ -426,7 +426,7 @@
                 </button>
               </template>
               <template x-if="jobDetail.data.posted_by">
-                <button @click="openUser(jobDetail.data.posted_by.id)"
+                <button @click="openUser(jobDetail.data.posted_by.id)" :class="linkOff('userDetail')"
                         class="mt-md flex w-full items-center justify-between gap-md border-t border-hairline-divider pt-md text-left">
                   <span class="text-caption text-ink-muted">Posted by</span>
                   <span class="text-bodysm text-primary-dark" x-text="jobDetail.data.posted_by.phone"></span>

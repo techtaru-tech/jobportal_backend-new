@@ -35,43 +35,45 @@
   const ACCOUNT_VIEWS = { users: '', employers: 'recruiter', jobSeekers: 'candidate' }
 
   const NAV = [
-    { key: 'dashboard', label: 'Dashboard', icon: 'dashboard',
+    { key: 'dashboard', section: 'dashboard', label: 'Dashboard', icon: 'dashboard',
       keywords: ['overview', 'home', 'stats', 'metrics', 'funnel', 'analytics'] },
-    { key: 'users', label: 'All users', icon: 'users',
+    { key: 'users', section: 'users', label: 'All users', icon: 'users',
       keywords: ['users', 'candidates', 'recruiters', 'people', 'profiles'] },
     // The Accounts list with one side picked — the client's "Employer list"
     // and "Job seeker list", each with the state / city filters.
-    { key: 'employers', label: 'Employers', icon: 'building',
+    { key: 'employers', section: 'users', label: 'Employers', icon: 'building',
       keywords: ['employers', 'recruiters', 'hospitals', 'employer list', 'downloads'] },
-    { key: 'jobSeekers', label: 'Job seekers', icon: 'user',
+    { key: 'jobSeekers', section: 'users', label: 'Job seekers', icon: 'user',
       keywords: ['job seekers', 'candidates', 'employees', 'candidate list', 'downloads'] },
-    { key: 'jobs', label: 'Posted jobs', icon: 'briefcase',
+    { key: 'jobs', section: 'jobs', label: 'Posted jobs', icon: 'briefcase',
       keywords: ['jobs', 'vacancies', 'listings', 'postings'] },
-    { key: 'applications', label: 'Job applications', icon: 'clipboard',
+    { key: 'applications', section: 'applications', label: 'Job applications', icon: 'clipboard',
       keywords: ['applicants', 'pipeline', 'shortlist', 'applied'] },
-    { key: 'organisations', label: 'Companies & documents', icon: 'badgeCheck', badge: 'pending_verification',
+    { key: 'organisations', section: 'organisations', label: 'Companies & documents', icon: 'badgeCheck', badge: 'pending_verification',
       keywords: ['organisations', 'employers', 'companies', 'hospitals', 'verification', 'verify',
                  'gst', 'business document'] },
-    { key: 'notifications', label: 'Activity & alerts', icon: 'bell', badge: true,
+    { key: 'notifications', section: 'activity', label: 'Activity & alerts', icon: 'bell', badge: true,
       keywords: ['alerts', 'notifications', 'registered', 'signups', 'new employer',
                  'new job', 'approval', 'push', 'delivery', 'read rate'] },
-    { key: 'pricing', label: 'Plans & pricing', icon: 'creditCard',
+    { key: 'pricing', section: 'billing', label: 'Plans & pricing', icon: 'creditCard',
       keywords: ['plans', 'pricing', 'price', 'job plans', 'posting price', 'free job post',
                  'free application', '1999', 'monthly', 'pro', 'resume price', 'gst'] },
-    { key: 'subscriptions', label: 'Plan subscribers', icon: 'creditCard',
+    { key: 'subscriptions', section: 'billing', label: 'Plan subscribers', icon: 'creditCard',
       keywords: ['subscriptions', 'billing', 'subscribers', 'paid', 'free'] },
-    { key: 'payments', label: 'Payments & refunds', icon: 'wallet',
+    { key: 'payments', section: 'billing', label: 'Payments & refunds', icon: 'wallet',
       keywords: ['payments', 'razorpay', 'gateway', 'keys', 'api key', 'webhook', 'orders',
                  'transactions', 'refunds', 'revenue', 'upi', 'card'] },
-    { key: 'optionLists', label: 'Dropdown options', icon: 'sliders',
+    { key: 'optionLists', section: 'catalog', label: 'Dropdown options', icon: 'sliders',
       keywords: ['skills', 'cities', 'qualifications', 'categories', 'options', 'lists',
                  'shifts', 'job types'] },
-    { key: 'jobFilters', label: 'Job search filters', icon: 'funnel',
+    { key: 'jobFilters', section: 'catalog', label: 'Job search filters', icon: 'funnel',
       keywords: ['filters', 'filter sheet', 'browse', 'search', 'refine', 'facets',
                  'salary filter', 'city filter'] },
-    { key: 'content', label: 'Help & legal pages', icon: 'fileText',
+    { key: 'content', section: 'content', label: 'Help & legal pages', icon: 'fileText',
       keywords: ['terms', 'privacy', 'about us', 'contact us', 'faq', 'faqs', 'help',
                  'support', 'legal', 'policy'] },
+    { key: 'team', section: 'team', label: 'Admin team & roles', icon: 'shieldCheck',
+      keywords: ['team', 'admins', 'roles', 'permissions', 'staff', 'password', 'access'] },
   ]
 
   /** Which list a detail view belongs to, for the breadcrumb and Back links. */
@@ -95,6 +97,42 @@
     applicationDetail: 'openApplication',
     organisationDetail: 'openOrganisation',
     optionListDetail: 'openOptionList',
+  }
+
+  /**
+   * The permission section (App\Support\AdminPermissions::SECTIONS) a view
+   * belongs to. A detail view belongs to its list's section. Null for a view
+   * the panel does not know.
+   */
+  function sectionOf(view) {
+    const item = NAV.find((n) => n.key === (DETAIL_PARENT[view] || view))
+    return item ? item.section : null
+  }
+
+  /**
+   * A strong random password for a new admin: 16 characters from an alphabet
+   * without look-alikes (0/O, 1/l/I), always with a letter, a digit and a
+   * symbol so it passes the server's "letters and numbers" rule.
+   */
+  function generatePassword(length = 16) {
+    const lower = 'abcdefghijkmnpqrstuvwxyz'
+    const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
+    const digits = '23456789'
+    const symbols = '!@#$%^&*-_=+?'
+    const all = lower + upper + digits + symbols
+    const rand = (n) => {
+      const buf = new Uint32Array(1)
+      crypto.getRandomValues(buf)
+      return buf[0] % n
+    }
+    const pick = (set) => set[rand(set.length)]
+    const chars = [pick(lower), pick(upper), pick(digits), pick(symbols)]
+    while (chars.length < length) chars.push(pick(all))
+    for (let i = chars.length - 1; i > 0; i--) {
+      const j = rand(i + 1)
+      ;[chars[i], chars[j]] = [chars[j], chars[i]]
+    }
+    return chars.join('')
   }
 
   const ACTIVITY_TABS = [
@@ -314,8 +352,55 @@
       addFaqOpen: false,
       newFaq: { question: '', answer: '' },
 
+      // Admin team & roles. `adminForm` / `roleForm` are the open modals;
+      // `errors` holds the server's 422 messages by field.
+      team: { tab: 'admins', admins: [], roles: [], sections: [], busy: false, error: false, rowBusy: null },
+      adminForm: null,
+      roleForm: null,
+
+      // The signed-in admin's own password.
+      pwForm: null,
+
+      // ── permissions ─────────────────────────────────────────────────
+      /**
+       * Whether the signed-in admin's role allows `perm` ("jobs.view",
+       * "jobs.manage"). `manage` implies `view`. The server checks every
+       * request anyway; this only decides what the panel offers.
+       */
+      can(perm) {
+        const a = this.admin
+        if (!a) return false
+        if (a.is_super_admin) return true
+        const granted = a.permissions || []
+        if (granted.includes('*') || granted.includes(perm)) return true
+        if (perm.endsWith('.view')) return granted.includes(perm.replace(/\.view$/, '.manage'))
+        return false
+      },
+
+      /** Whether `view` (a NAV key or a detail view) may be opened. */
+      canView(view) {
+        const section = sectionOf(view)
+        return !!section && this.can(section + '.view')
+      },
+
+      /** The sidebar's items, minus the sections this role cannot see. */
+      visibleNav() {
+        return NAV.filter((item) => this.can(item.section + '.view'))
+      },
+
+      /** Where to land: the dashboard if allowed, else the first allowed section. */
+      firstAllowedView() {
+        if (this.can('dashboard.view')) return 'dashboard'
+        const item = NAV.find((n) => this.can(n.section + '.view'))
+        return item ? item.key : null
+      },
+
+      /** Classes that turn a cross-link to a section this role cannot open into plain text. */
+      linkOff(view) {
+        return this.canView(view) ? '' : '!cursor-default !text-ink !no-underline pointer-events-none'
+      },
+
       // ── computed ────────────────────────────────────────────────────
-      get canWrite() { return !!(this.admin && this.admin.can_write) },
       /** The drawer always shows labels: it only exists on small screens. */
       get railed() { return this.collapsed && !this.drawerOpen },
 
@@ -366,7 +451,7 @@
           .then((res) => {
             this.admin = res.data.admin || cachedAdmin
             localStorage.setItem(ADMIN_KEY, JSON.stringify(this.admin))
-            this._applyHash()
+            if (!this._applyHash()) this.go(this.firstAllowedView())
             this.loadNotifications()
             this._startPolling()
           })
@@ -383,10 +468,14 @@
         if (!m) return false
         const [, view, rawId] = m
         const id = rawId ? decodeURIComponent(rawId) : null
-        if (view === this.view && id === this._routeId) return true
+        if (view === this.view && id === this._routeId && this.canView(view)) return true
+        const known = (DETAIL_OPENERS[view] && id) || NAV.some((n) => n.key === view)
+        if (!known) return false
+        // A link to a section this role cannot open lands on one it can.
+        if (!this.canView(view)) { this.go(this.firstAllowedView()); return true }
         if (DETAIL_OPENERS[view] && id) { this[DETAIL_OPENERS[view]](id); return true }
-        if (NAV.some((n) => n.key === view)) { this.go(view); return true }
-        return false
+        this.go(view)
+        return true
       },
 
       _writeHash() {
@@ -414,11 +503,18 @@
           throw new Error('Your session expired — please sign in again.')
         }
         if (!res.ok) {
-          throw new Error(
+          // The role changed under this session (a super admin edited it):
+          // re-read it so the menus stop offering what the server refuses.
+          if (res.status === 403 && path !== '/admin/auth/me') this.refreshProfile()
+          const err = new Error(
             (json && json.message) ||
             (json && json.errors ? Object.values(json.errors).flat().join(' ') : null) ||
             'Something went wrong.',
           )
+          err.status = res.status
+          // Field messages of a 422, for forms that show them inline.
+          err.errors = (json && json.errors) || null
+          throw err
         }
         return json
       },
@@ -463,7 +559,7 @@
           localStorage.setItem(ADMIN_KEY, JSON.stringify(this.admin))
           this.loginForm = { email: '', password: '' }
           // A deep link opened while signed out is honoured after sign-in.
-          if (!this._applyHash()) this.go('dashboard')
+          if (!this._applyHash()) this.go(this.firstAllowedView())
           this.loadNotifications()
           this._startPolling()
         } catch (e) {
@@ -499,6 +595,13 @@
 
       // ── navigation ──────────────────────────────────────────────────
       go(key, id = null) {
+        // A section this role cannot open falls back to one it can.
+        if (!this.canView(key)) {
+          const fallback = this.firstAllowedView()
+          if (!fallback) { this.view = 'noAccess'; this._routeId = null; return }
+          key = fallback
+          id = null
+        }
         // Employers / Job seekers are the Accounts list with its side set.
         const side = ACCOUNT_VIEWS[key]
         if (side !== undefined) {
@@ -541,7 +644,7 @@
        * number repeated in three places.
        */
       badgeCount(item) {
-        if (!item.badge) return 0
+        if (!item.badge || !this.canView(item.key)) return 0
         if (item.badge === true) return this.actionTotal
         return this.openWork[item.badge] || 0
       },
@@ -549,7 +652,7 @@
       searchMatches() {
         const term = this.searchQuery.trim().toLowerCase()
         if (!term) return []
-        return NAV.filter(
+        return this.visibleNav().filter(
           (item) =>
             item.label.toLowerCase().includes(term) ||
             (item.keywords || []).some((k) => k.includes(term)),
@@ -568,7 +671,13 @@
         this.searchOpen = false
       },
 
+      /** The dashboard's quick actions this role can follow. */
+      quickActions() {
+        return this.QUICK_ACTIONS.filter((a) => this.canView(a.view))
+      },
+
       runQuickAction(action) {
+        if (!this.canView(action.view)) return
         if (action.filter) Object.assign(this[this.stateFor(action.view)], action.filter)
         this.go(action.view)
       },
@@ -583,6 +692,7 @@
        */
       openNotification(row) {
         const link = row.link || {}
+        if (!link.view || !this.canView(link.view)) return
         if (link.view === 'organisations' && link.id) return this.openOrganisation(link.id)
         if (link.view === 'jobs' && link.id) return this.openJob(link.id)
         if (link.view === 'users' && link.id) return this.openUser(link.id)
@@ -631,7 +741,9 @@
 
       // ── dashboard ───────────────────────────────────────────────────
       loadDashboard() {
-        this.loadAppStats()
+        if (!this.can('dashboard.view')) return
+        // The app-user tiles come from the Users section's endpoint.
+        if (this.can('users.view')) this.loadAppStats()
         this.dash.busy = true
         this.dash.error = false
         this.api('/admin/dashboard?days=' + this.dash.days)
@@ -714,20 +826,22 @@
         if (!this.dash.data) return []
         const a = this.dash.data.attention
         const defs = [
-          { key: 'pending_verification', label: 'Awaiting verification', icon: 'badgeCheck',
+          { key: 'pending_verification', view: 'organisations', label: 'Awaiting verification', icon: 'badgeCheck',
             go: () => { this.orgs.state = 'pending'; this.go('organisations') } },
-          { key: 'paid_awaiting_document', label: 'Paid — call for document', icon: 'fileText',
+          { key: 'paid_awaiting_document', view: 'jobs', label: 'Paid — call for document', icon: 'fileText',
             go: () => { this.jobs.stage = 'paid_document_missing'; this.go('jobs') } },
-          { key: 'live_without_document', label: 'Live without document — call', icon: 'fileText',
+          { key: 'live_without_document', view: 'jobs', label: 'Live without document — call', icon: 'fileText',
             go: () => { this.jobs.stage = 'live_document_missing'; this.go('jobs') } },
-          { key: 'unverified_no_document', label: 'No business document', icon: 'fileText',
+          { key: 'unverified_no_document', view: 'organisations', label: 'No business document', icon: 'fileText',
             go: () => { this.orgs.state = 'no_document'; this.go('organisations') } },
-          { key: 'zero_applicant_active_jobs', label: 'Zero applicants', icon: 'briefcase',
+          { key: 'zero_applicant_active_jobs', view: 'jobs', label: 'Zero applicants', icon: 'briefcase',
             go: () => { this.jobs.zero = true; this.go('jobs') } },
-          { key: 'jobs_without_coordinates', label: 'Missing location', icon: 'mapPinOff',
+          { key: 'jobs_without_coordinates', view: 'jobs', label: 'Missing location', icon: 'mapPinOff',
             go: () => { this.jobs.missingCoords = true; this.go('jobs') } },
         ]
         return defs
+          // Only queues this role can open: the rest are someone else's work.
+          .filter((d) => this.canView(d.view))
           .filter((d) => (a[d.key] || 0) > 0)
           .map((d) => ({ ...d, count: a[d.key] }))
       },
@@ -931,6 +1045,8 @@
       // ── users ───────────────────────────────────────────────────────
       /** Loads the state → cities list once, for the place filters. */
       ensurePlaces() {
+        // The state / city list is served by the Users section.
+        if (!this.can('users.view')) return
         if (Object.keys(this.places).length || this._placesLoading) return
         this._placesLoading = true
         this.api('/admin/places')
@@ -977,12 +1093,14 @@
       },
 
       loadAppStats() {
+        if (!this.can('users.view')) return
         this.api('/admin/users/app-stats')
           .then((res) => { this.appStats = res.data })
           .catch(() => {})
       },
 
       openUser(id) {
+        if (!this.canView('userDetail')) return
         this.go('userDetail', id)
         // Only blanked for a different record: a refresh after an action keeps
         // the page up instead of flashing back to the loader.
@@ -1023,6 +1141,7 @@
 
       /** All of one company's jobs, from its page. */
       viewCompanyJobs(org) {
+        if (!this.canView('jobs')) return
         Object.assign(this.jobs, {
           org: org.id, orgName: org.name, q: '', status: '', stage: '',
           zero: false, unverified: false, missingCoords: false,
@@ -1165,6 +1284,7 @@
       },
 
       openJob(id) {
+        if (!this.canView('jobDetail')) return
         this.go('jobDetail', id)
         if (this.jobDetail.data?.job?.id !== id) this.jobDetail.data = null  // see openUser
         this.jobDetail.busy = true
@@ -1272,6 +1392,7 @@
       },
 
       openApplication(reference) {
+        if (!this.canView('applicationDetail')) return
         this.go('applicationDetail', reference)
         if (this.appDetail.data?.application?.reference !== reference) this.appDetail.data = null  // see openUser
         this.appDetail.busy = true
@@ -1347,6 +1468,7 @@
       },
 
       openOrganisation(id) {
+        if (!this.canView('organisationDetail')) return
         this.go('organisationDetail', id)
         if (this.orgDetail.data?.organisation?.id !== id) this.orgDetail.data = null  // see openUser
         this.orgDetail.busy = true
@@ -1525,6 +1647,7 @@
       },
 
       openOptionList(key) {
+        if (!this.canView('optionListDetail')) return
         // A different list starts blank; the same one keeps its rows while it
         // refreshes after an edit. Without this, opening Shifts showed the
         // previous list (title and rows) until the request landed.
@@ -1747,6 +1870,224 @@
           .catch((e) => { this.showToast(e.message, true); this.loadFaqs() })
       },
 
+      // ── own profile & password ──────────────────────────────────────
+      /** Re-reads the signed-in admin (role and permissions may have changed). */
+      refreshProfile() {
+        if (this._refreshing || !this.token) return
+        this._refreshing = true
+        this.api('/admin/auth/me')
+          .then((res) => {
+            if (!res.data.admin) return
+            this.admin = res.data.admin
+            localStorage.setItem(ADMIN_KEY, JSON.stringify(this.admin))
+            if (!this.canView(this.view)) this.go(this.firstAllowedView())
+          })
+          .catch(() => {})
+          .finally(() => { this._refreshing = false })
+      },
+      _refreshing: false,
+
+      /** The first server message for `field` on a form, or ''. */
+      fieldError(form, field) {
+        return (form && form.errors && form.errors[field] && form.errors[field][0]) || ''
+      },
+
+      openPasswordForm() {
+        this.profileOpen = false
+        this.pwForm = { current_password: '', password: '', password_confirmation: '', show: false, errors: {}, saving: false }
+      },
+
+      generatePasswordInto(form, confirmField = null) {
+        form.password = generatePassword()
+        if (confirmField) form[confirmField] = form.password
+        form.show = true
+      },
+
+      savePassword() {
+        const f = this.pwForm
+        if (!f || f.saving) return
+        f.errors = {}
+        if (f.password !== f.password_confirmation) {
+          f.errors = { password_confirmation: ['The two new passwords do not match.'] }
+          return
+        }
+        f.saving = true
+        this.api('/admin/auth/password', {
+          method: 'POST',
+          body: { current_password: f.current_password, password: f.password, password_confirmation: f.password_confirmation },
+        })
+          .then((res) => { this.pwForm = null; this.showToast(res.message || 'Password changed.') })
+          .catch((e) => { if (e.errors) f.errors = e.errors; else this.showToast(e.message, true) })
+          .finally(() => { f.saving = false })
+      },
+
+      // ── admin team & roles ──────────────────────────────────────────
+      loadTeam() {
+        const t = this.team
+        t.busy = true
+        t.error = false
+        return Promise.all([this.api('/admin/team/admins'), this.api('/admin/team/roles')])
+          .then(([admins, roles]) => {
+            t.admins = admins.data || []
+            t.roles = roles.data.roles || []
+            t.sections = roles.data.sections || []
+          })
+          .catch((e) => { t.error = true; this.showToast(e.message, true) })
+          .finally(() => { t.busy = false })
+      },
+
+      roleByKey(key) {
+        return this.team.roles.find((r) => r.key === key) || null
+      },
+
+      isSelf(row) {
+        return !!(this.admin && row && row.id === this.admin.id)
+      },
+
+      /** "Manages jobs, companies · Sees users, activity" — what a role allows, in words. */
+      roleSummary(role) {
+        const perms = role.permissions || []
+        if (perms.includes('*')) return 'Everything, including the admin team and roles.'
+        const label = (s) => s.label
+        const manages = this.team.sections.filter((s) => perms.includes(s.key + '.manage')).map(label)
+        const sees = this.team.sections
+          .filter((s) => perms.includes(s.key + '.view') && !perms.includes(s.key + '.manage')).map(label)
+        const parts = []
+        if (manages.length) parts.push('Can change: ' + manages.join(', '))
+        if (sees.length) parts.push('Can see: ' + sees.join(', '))
+        return parts.join('. ') + (parts.length ? '.' : 'Nothing.')
+      },
+
+      // Admins
+      openAdminForm(row = null) {
+        const fallbackRole = (this.team.roles.find((r) => r.key === 'viewer') || this.team.roles[0] || {}).key || ''
+        this.adminForm = row
+          ? { id: row.id, name: row.name, email: row.email, password: '', role: row.role, self: this.isSelf(row),
+              show: false, errors: {}, saving: false }
+          : { id: null, name: '', email: '', password: '', role: fallbackRole, self: false,
+              show: false, errors: {}, saving: false }
+      },
+
+      saveAdmin() {
+        const f = this.adminForm
+        if (!f || f.saving) return
+        f.errors = {}
+        const body = { name: f.name.trim(), email: f.email.trim() }
+        if (f.password) body.password = f.password
+        if (!f.self) body.role = f.role
+        f.saving = true
+        this.api(f.id ? '/admin/team/admins/' + f.id : '/admin/team/admins', { method: f.id ? 'PATCH' : 'POST', body })
+          .then((res) => {
+            this.showToast(res.message || 'Saved.')
+            if (f.self) {
+              this.admin = { ...this.admin, name: body.name, email: body.email.toLowerCase() }
+              localStorage.setItem(ADMIN_KEY, JSON.stringify(this.admin))
+            }
+            this.adminForm = null
+            this.loadTeam()
+          })
+          .catch((e) => { if (e.errors) f.errors = e.errors; else this.showToast(e.message, true) })
+          .finally(() => { f.saving = false })
+      },
+
+      toggleAdminActive(row) {
+        const t = this.team
+        if (t.rowBusy || this.isSelf(row)) return
+        if (row.is_active && !confirm(`Deactivate ${row.name}?\n\nThey are signed out at once and cannot sign in until reactivated.`)) return
+        t.rowBusy = row.id
+        this.api('/admin/team/admins/' + row.id, { method: 'PATCH', body: { is_active: !row.is_active } })
+          .then((res) => { this.showToast(row.is_active ? 'Admin deactivated.' : 'Admin activated.'); this.loadTeam() })
+          .catch((e) => this.showToast(e.message, true))
+          .finally(() => { t.rowBusy = null })
+      },
+
+      deleteAdmin(row) {
+        const t = this.team
+        if (t.rowBusy || this.isSelf(row)) return
+        if (!confirm(`Delete ${row.name} (${row.email})?\n\nThey lose access at once. This cannot be undone.`)) return
+        t.rowBusy = row.id
+        this.api('/admin/team/admins/' + row.id, { method: 'DELETE' })
+          .then((res) => { this.showToast(res.message || 'Admin removed.'); this.loadTeam() })
+          .catch((e) => this.showToast(e.message, true))
+          .finally(() => { t.rowBusy = null })
+      },
+
+      // Roles
+      /** Opens the matrix: a new role, a custom role to edit, or any role read-only. */
+      openRoleForm(role = null, readOnly = false) {
+        const perms = role ? role.permissions || [] : ['dashboard.view']
+        const all = perms.includes('*')
+        const matrix = {}
+        this.team.sections.forEach((s) => {
+          matrix[s.key] = {
+            view: all || perms.includes(s.key + '.view') || perms.includes(s.key + '.manage'),
+            manage: !!s.manage && (all || perms.includes(s.key + '.manage')),
+          }
+        })
+        this.roleForm = {
+          id: role ? role.id : null,
+          key: role ? role.key : null,
+          name: role ? role.name : '',
+          description: role ? role.description || '' : '',
+          preset: !!(role && role.preset),
+          readOnly: readOnly || !!(role && role.preset) || !this.can('team.manage'),
+          matrix, errors: {}, saving: false,
+        }
+      },
+
+      /** Manage ticks View; un-ticking View un-ticks Manage. */
+      setRolePerm(sectionKey, kind, on) {
+        const row = this.roleForm.matrix[sectionKey]
+        row[kind] = on
+        if (kind === 'manage' && on) row.view = true
+        if (kind === 'view' && !on) row.manage = false
+      },
+
+      rolePermissions() {
+        const out = []
+        Object.entries(this.roleForm.matrix).forEach(([key, row]) => {
+          if (row.manage) out.push(key + '.manage')
+          if (row.view) out.push(key + '.view')
+        })
+        return out
+      },
+
+      saveRole() {
+        const f = this.roleForm
+        if (!f || f.saving || f.readOnly) return
+        f.errors = {}
+        const permissions = this.rolePermissions()
+        if (!permissions.length) {
+          f.errors = { permissions: ['Tick at least one thing this role can see.'] }
+          return
+        }
+        f.saving = true
+        this.api(f.id ? '/admin/team/roles/' + f.id : '/admin/team/roles', {
+          method: f.id ? 'PATCH' : 'POST',
+          body: { name: f.name.trim(), description: f.description.trim() || null, permissions },
+        })
+          .then((res) => {
+            this.showToast(res.message || 'Role saved.')
+            this.roleForm = null
+            this.loadTeam()
+            // Editing the role this admin holds changes what they can do.
+            if (f.key && this.admin && this.admin.role === f.key) this.refreshProfile()
+          })
+          .catch((e) => { if (e.errors) f.errors = e.errors; else this.showToast(e.message, true) })
+          .finally(() => { f.saving = false })
+      },
+
+      deleteRole(role) {
+        const t = this.team
+        if (t.rowBusy || role.preset || role.admins > 0) return
+        if (!confirm(`Delete the role “${role.name}”? This cannot be undone.`)) return
+        t.rowBusy = 'role-' + role.id
+        this.api('/admin/team/roles/' + role.id, { method: 'DELETE' })
+          .then((res) => { this.showToast(res.message || 'Role removed.'); this.loadTeam() })
+          .catch((e) => this.showToast(e.message, true))
+          .finally(() => { t.rowBusy = null })
+      },
+
       // ── notifications ───────────────────────────────────────────────
       /**
        * The event feed, and the numbers the sidebar badges read.
@@ -1758,6 +2099,8 @@
       loadNotifications(page = 1, { quiet = false } = {}) {
         // `quiet` is for the background poll: flipping `busy` there would dim
         // the page under an operator who did not ask for anything.
+        // The feed (and every badge it feeds) belongs to Activity & alerts.
+        if (!this.can('activity.view')) return Promise.resolve()
         if (!quiet) this.notifications.busy = true
 
         return this.api(`/admin/notifications?page=${page}&per_page=30`)

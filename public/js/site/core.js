@@ -416,7 +416,11 @@
     const a = $auth()
     const m = a.modal
     const otp = m.otp.replace(/\D/g, '')
-    if (otp.length !== 6 || m.busy) return
+    if (otp.length !== 6) return
+    // A code typed while an earlier one is still being checked (a wrong code
+    // on a slow connection, then the right one straight after) is kept and
+    // checked as soon as that request answers — never dropped.
+    if (m.busy) return
     m.busy = true
     m.error = ''
     try {
@@ -444,8 +448,18 @@
       window.dispatchEvent(new CustomEvent('inthes:signed-in', { detail: { isNew, role: a.user.role } }))
       toast('Signed in')
       if (pendingSignIn) { pendingSignIn.resolve(true); pendingSignIn = null }
-    } catch (e) { m.error = e.message; m.otp = ''; focusOtp() }
+    } catch (e) {
+      // Clear the boxes only if they still hold the code that failed: a new
+      // code typed meanwhile is the one to check next, not one to wipe.
+      const current = m.otp.replace(/\D/g, '')
+      if (current === otp) { m.error = e.message; m.otp = ''; focusOtp() }
+      else if (current.length !== 6) { m.error = e.message; focusOtp() }
+    }
     m.busy = false
+    const next = m.otp.replace(/\D/g, '')
+    if (m.open && m.stage === 'otp' && next.length === 6 && next !== otp) {
+      verifyOtp()
+    }
   }
 
   /** Where to go after signing in, or '' to stay and carry on in place. */

@@ -26,8 +26,8 @@
       </template>
       <template x-if="view !== 'dashboard'">
         <span class="flex min-w-0 items-center gap-xs">
-          <button @click="go('dashboard')" class="hidden shrink-0 text-bodysm text-ink-muted transition-colors hover:text-ink sm:block">Dashboard</button>
-          <span class="hidden sm:block" x-html="ICONS.chevronRight" aria-hidden="true"
+          <button @click="go('dashboard')" x-show="canView('dashboard')" class="hidden shrink-0 text-bodysm text-ink-muted transition-colors hover:text-ink sm:block">Dashboard</button>
+          <span x-show="canView('dashboard')" class="hidden sm:block" x-html="ICONS.chevronRight" aria-hidden="true"
                 class="[&>svg]:h-3 [&>svg]:w-3 shrink-0 text-ink-muted"></span>
 
           <template x-if="!isDetail()">
@@ -106,7 +106,7 @@
         are counted: folding data-quality warnings in would leave a number
         nobody can ever clear, which is how a badge stops being read at all.
       --}}
-      <div class="relative" @click.outside="bellOpen = false">
+      <div class="relative" x-show="can('activity.view')" @click.outside="bellOpen = false">
         <button type="button" @click="bellOpen = !bellOpen"
                 :aria-label="actionTotal > 0 ? actionTotal + ' items need attention' : 'Nothing needs attention'"
                 class="relative inline-flex h-10 w-10 items-center justify-center rounded-full bg-surface-muted text-ink transition-colors duration-micro hover:bg-hairline">
@@ -215,7 +215,8 @@
                 class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-logo bg-primary-light font-semibold text-primary-dark"
                 style="font-size:10.9px"></span>
           <span class="hidden min-w-0 text-left sm:block">
-            <span class="block truncate text-bodysm font-semibold text-ink" x-text="admin.name"></span>
+            <span class="block truncate text-bodysm font-semibold leading-tight text-ink" x-text="admin.name"></span>
+            <span class="block truncate text-caption leading-tight text-ink-muted" x-text="admin.role_name || admin.role"></span>
           </span>
           <span x-html="ICONS.chevronDown" aria-hidden="true" class="[&>svg]:h-4 [&>svg]:w-4 shrink-0 text-ink-muted"></span>
         </button>
@@ -232,10 +233,18 @@
                 <p class="truncate text-caption text-ink-muted" x-text="admin.email"></p>
               </div>
             </div>
-            <p class="mt-md text-caption text-ink-muted"
-               x-text="admin.can_write ? 'Full access — you can change things here.' : 'Read-only access — you can look, not change.'"></p>
+            <div class="mt-md flex items-center gap-sm">
+              <span class="rounded-full bg-primary-light px-sm py-[1px] text-[11px] font-semibold text-primary-dark" x-text="admin.role_name || admin.role"></span>
+            </div>
+            <p class="mt-xs text-caption text-ink-muted"
+               x-text="admin.is_super_admin ? 'Full access, including the admin team.' : (admin.can_write ? 'You can see and change the sections your role allows.' : 'Read-only access — you can look, not change.')"></p>
           </div>
           <div class="py-xs">
+            <button @click="openPasswordForm()"
+                    class="flex w-full items-center gap-md px-lg py-[10px] text-left text-bodysm text-ink transition-colors hover:bg-surface-muted">
+              @include('admin.partials.icon', ['name' => 'lock', 'class' => 'h-[18px] w-[18px] shrink-0 text-ink-muted'])
+              <span>Change password</span>
+            </button>
             <button @click="logout()"
                     class="flex w-full items-center gap-md px-lg py-[10px] text-left text-bodysm text-danger transition-colors hover:bg-danger-bg">
               @include('admin.partials.icon', ['name' => 'logOut', 'class' => 'h-[18px] w-[18px] shrink-0'])

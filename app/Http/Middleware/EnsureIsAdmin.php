@@ -26,8 +26,8 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  *  3. **The account is still active.** Deactivating an operator has to take
  *     effect without hunting down the tokens they already hold.
  *
- * Writes are additionally gated on [Admin::canWrite] so a `viewer` cannot
- * change user-visible state.
+ * Routes then name the permission they need (`admin:jobs.manage`), checked
+ * against the operator's role — see App\Support\AdminPermissions.
  */
 class EnsureIsAdmin
 {
@@ -51,6 +51,11 @@ class EnsureIsAdmin
 
         if ($requirement === 'write' && ! $admin->canWrite()) {
             throw new AccessDeniedHttpException('Your admin account has read-only access.');
+        }
+
+        // `admin:jobs.manage` and the like: the role must allow that section.
+        if ($requirement !== null && $requirement !== 'write' && ! $admin->hasPermission($requirement)) {
+            throw new AccessDeniedHttpException('Your role does not allow this. Ask a super admin for access.');
         }
 
         return $next($request);

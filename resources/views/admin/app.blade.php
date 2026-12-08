@@ -66,10 +66,22 @@
           @include('admin.pages.job-filters')
           @include('admin.pages.content')
           @include('admin.pages.notifications')
+          @include('admin.pages.team')
+
+          {{-- A role that can open no section at all. --}}
+          <template x-if="view === 'noAccess'">
+            <div class="rounded-card border-hair border-hairline bg-surface">
+              @include('admin.partials.empty-state', [
+                'icon' => 'lock', 'title' => 'Nothing to show yet',
+                'message' => 'Your role does not include any section of this panel. Ask a super admin for access.',
+              ])
+            </div>
+          </template>
         </div>
       </main>
     </div>
 
+    @include('admin.partials.password-modal')
     @include('admin.partials.toast')
   </div>
 </template>

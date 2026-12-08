@@ -61,7 +61,7 @@
             <ul>
               <template x-for="row in plans.data.at_free_ceiling" :key="row.id">
                 <li class="border-b border-hairline-divider last:border-0">
-                  <button @click="openUser(row.id)"
+                  <button @click="openUser(row.id)" :class="linkOff('userDetail')"
                           class="flex w-full items-center justify-between gap-md px-lg py-md text-left transition-colors duration-micro hover:bg-canvas-alt">
                     <span class="text-bodysm text-ink" x-text="row.phone"></span>
                     <span class="text-caption tabular-nums text-ink-muted"
@@ -125,7 +125,7 @@
                     <span class="inline-flex items-center rounded-field px-md py-[5px] text-tag whitespace-nowrap" :class="payStatusTone(o.status)" x-text="o.status_label"></span>
                   </td>
                   <td class="px-lg py-sm align-middle text-right">
-                    <button type="button" x-show="canWrite && o.refundable" @click="refundOrder(o)" :disabled="refunding === o.id"
+                    <button type="button" x-show="can('billing.manage') && o.refundable" @click="refundOrder(o)" :disabled="refunding === o.id"
                             class="wa-btn-ghost-sm !border-danger !text-danger hover:!bg-danger-bg"
                             x-text="refunding === o.id ? 'Refunding…' : 'Refund ' + o.amount_label"></button>
                   </td>
@@ -174,7 +174,7 @@
 
       'body' => '
         <template x-for="row in subs.data" :key="row.user.id + row.plan_id + row.started_at">
-          <tr @click="openUser(row.user.id)"
+          <tr @click="openUser(row.user.id)" :class="canView(\'userDetail\') ? \'\' : \'!cursor-default\'"
               class="group border-b border-hairline-divider last:border-0 cursor-pointer transition-colors duration-micro hover:bg-canvas-alt">
             <td class="relative px-lg py-md align-middle text-bodysm text-ink">
               <span aria-hidden="true" class="absolute inset-y-0 left-0 w-[2px] origin-top scale-y-0 bg-primary transition-transform duration-micro ease-out group-hover:scale-y-100"></span>

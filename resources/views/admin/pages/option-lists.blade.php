@@ -104,7 +104,7 @@
               Order is editorial — the app renders these in the order below, and common answers belong first.
             </p>
           </div>
-          <template x-if="canWrite">
+          <template x-if="can('catalog.manage')">
             <div class="flex flex-wrap items-center gap-sm">
               <input x-model="newOptionValue" @keydown.enter="addOptionItem()" placeholder="New value"
                      class="h-[46px] w-[200px] rounded-field bg-surface-muted px-md text-input text-ink placeholder:text-ink-muted border-hair border-transparent outline-none transition-[border-color,box-shadow] duration-micro focus:border-focus focus:border-primary focus:shadow-glow">
@@ -150,7 +150,7 @@
                   <template x-for="(item, idx) in optionListDetail.data.items" :key="item.id">
                     <tr class="border-b border-hairline-divider last:border-0">
                       <td class="px-lg py-md align-middle">
-                        <input :value="item.value" :disabled="!canWrite"
+                        <input :value="item.value" :disabled="!can('catalog.manage')"
                                @change="updateOptionItem(item, { value: $event.target.value })"
                                class="w-full rounded-field bg-transparent px-sm py-xs text-bodysm text-ink border-hair border-transparent outline-none transition-[border-color,background-color] duration-micro hover:border-hairline focus:border-primary focus:bg-surface-muted disabled:cursor-not-allowed">
                       </td>
@@ -169,14 +169,14 @@
                       </td>
                       <td class="px-lg py-md align-middle">
                         <label class="inline-flex cursor-pointer items-center gap-sm">
-                          <input type="checkbox" :checked="item.is_active" :disabled="!canWrite"
+                          <input type="checkbox" :checked="item.is_active" :disabled="!can('catalog.manage')"
                                  @change="updateOptionItem(item, { is_active: $event.target.checked })"
                                  class="h-4 w-4 rounded-[4px] accent-[#EB0401]">
                           <span class="text-caption text-ink-secondary" x-text="item.is_active ? 'Offered' : 'Hidden'"></span>
                         </label>
                       </td>
                       <td class="px-lg py-md align-middle text-right">
-                        <div class="inline-flex items-center gap-xs" x-show="canWrite">
+                        <div class="inline-flex items-center gap-xs" x-show="can('catalog.manage')">
                           <button @click="moveOptionItem(idx, -1)" :disabled="idx === 0" aria-label="Move up"
                                   class="inline-flex h-8 w-8 items-center justify-center rounded-field text-ink-muted transition-colors duration-micro hover:bg-surface-muted hover:text-ink disabled:opacity-30">
                             <span x-html="ICONS.arrowUp" class="[&>svg]:h-4 [&>svg]:w-4"></span>
