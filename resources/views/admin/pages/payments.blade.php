@@ -77,7 +77,7 @@
             <p class="rounded-field px-md py-sm text-bodysm" :class="paySettings.test.ok ? 'bg-success-bg text-success' : 'bg-danger-bg text-danger'" x-text="paySettings.test.message"></p>
           </template>
 
-          <div x-show="can('billing.manage')" class="flex flex-wrap justify-end gap-sm">
+          <div x-show="can('billing.refund')" class="flex flex-wrap justify-end gap-sm">
             <button type="button" @click="testPaySettings()" :disabled="paySettings.testing"
                     class="inline-flex h-10 items-center gap-xs rounded-button border-hair border-hairline px-lg text-btnghost font-semibold text-ink hover:bg-canvas-alt disabled:opacity-60">
               <span x-show="paySettings.testing" x-html="ICONS.loader" class="animate-spin [&>svg]:h-4 [&>svg]:w-4"></span> Test connection
@@ -171,7 +171,7 @@
               <span class="inline-flex items-center rounded-field px-md py-[5px] text-tag whitespace-nowrap" :class="payStatusTone(row.status)" x-text="row.status_label"></span>
               <span x-show="row.failure_reason" class="mt-[2px] block max-w-[220px] truncate text-caption text-ink-muted" x-text="row.failure_reason"></span>
               {{-- Refunds exactly what this order was paid, whatever the plan costs today. --}}
-              <button type="button" x-show="can(\'billing.manage\') && row.refundable" @click.stop="refundOrder(row)" :disabled="refunding === row.id"
+              <button type="button" x-show="can(\'billing.refund\') && row.refundable" @click.stop="refundOrder(row)" :disabled="refunding === row.id"
                       class="mt-xs wa-btn-ghost-sm !border-danger !text-danger hover:!bg-danger-bg"
                       x-text="refunding === row.id ? \'Refunding…\' : \'Refund \' + row.amount_label"></button>
             </td>

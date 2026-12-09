@@ -125,7 +125,7 @@
                     <span class="inline-flex items-center rounded-field px-md py-[5px] text-tag whitespace-nowrap" :class="payStatusTone(o.status)" x-text="o.status_label"></span>
                   </td>
                   <td class="px-lg py-sm align-middle text-right">
-                    <button type="button" x-show="can('billing.manage') && o.refundable" @click="refundOrder(o)" :disabled="refunding === o.id"
+                    <button type="button" x-show="can('billing.refund') && o.refundable" @click="refundOrder(o)" :disabled="refunding === o.id"
                             class="wa-btn-ghost-sm !border-danger !text-danger hover:!bg-danger-bg"
                             x-text="refunding === o.id ? 'Refunding…' : 'Refund ' + o.amount_label"></button>
                   </td>

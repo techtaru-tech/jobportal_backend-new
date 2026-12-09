@@ -60,8 +60,9 @@ class Admin extends Authenticatable
     private ?array $resolvedPermissions = null;
 
     /**
-     * What this operator's role allows. A preset role comes from code, a
-     * custom one from `admin_roles`; an unknown role allows nothing.
+     * What this operator's role allows: everything for Super admin, otherwise
+     * the role's row in `admin_roles`. A role that no longer exists allows
+     * nothing.
      *
      * @return list<string>
      */
@@ -71,17 +72,16 @@ class Admin extends Authenticatable
             return $this->resolvedPermissions;
         }
 
-        $key = $this->roleKey();
-        $preset = AdminPermissions::PRESETS[$key] ?? null;
-        $perms = $preset['permissions']
-            ?? AdminRole::where('key', $key)->value('permissions')
-            ?? [];
+        if ($this->isSuperAdmin()) {
+            return $this->resolvedPermissions = ['*'];
+        }
 
+        $perms = AdminRole::where('key', $this->roleKey())->value('permissions') ?? [];
         if (is_string($perms)) {
             $perms = json_decode($perms, true) ?: [];
         }
 
-        return $this->resolvedPermissions = array_values($perms);
+        return $this->resolvedPermissions = AdminPermissions::normalise($perms);
     }
 
     /** Named so it does not shadow Authorizable::can(). */
@@ -94,7 +94,7 @@ class Admin extends Authenticatable
     public function canWrite(): bool
     {
         foreach ($this->permissions() as $p) {
-            if ($p === '*' || str_ends_with($p, '.manage')) {
+            if ($p === '*' || ! str_ends_with($p, '.view')) {
                 return true;
             }
         }

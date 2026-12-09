@@ -122,7 +122,7 @@
           decision and fires a push the candidate cannot be un-sent, so the
           reason is required rather than optional.
         --}}
-        <template x-if="can('applications.manage')">
+        <template x-if="can('applications.status')">
           <div class="mb-md rounded-card border-hair border-hairline bg-surface shadow-card p-lg">
             <div class="flex items-end gap-md mb-md"><h2 class="flex-1 text-h3 text-ink">Change status</h2></div>
             <div class="flex flex-col gap-sm sm:flex-row">

@@ -17,7 +17,7 @@
     {{-- Companies that have not uploaded their document: send them an app
          notification asking for it — the ones ticked in the list, or all of
          them (within the list's filters). --}}
-    <template x-if="can('organisations.manage') && orgNoDocCount">
+    <template x-if="can('organisations.documents') && orgNoDocCount">
       <div class="mb-lg rounded-card bg-surface border-hair border-hairline shadow-card p-lg">
         <div class="flex flex-wrap items-start justify-between gap-md">
           <div class="min-w-0">
@@ -85,7 +85,7 @@
             <td class="relative px-lg py-md align-middle text-bodysm text-ink">
               <span aria-hidden="true" class="absolute inset-y-0 left-0 w-[2px] origin-top scale-y-0 bg-primary transition-transform duration-micro ease-out group-hover:scale-y-100"></span>
               <div class="flex items-center gap-md">
-                <input type="checkbox" x-show="can(\'organisations.manage\')" @click.stop :value="row.id" x-model="orgs.picked"
+                <input type="checkbox" x-show="can(\'organisations.documents\')" @click.stop :value="row.id" x-model="orgs.picked"
                        :disabled="row.review_state !== \'no_document\'"
                        :class="row.review_state === \'no_document\' ? \'\' : \'invisible\'"
                        aria-label="Pick to remind" class="h-4 w-4 shrink-0 cursor-pointer accent-[#D6202B]">
@@ -108,7 +108,7 @@
               <template x-if="row.review_state === \'no_document\'">
                 <span class="mt-[4px] flex flex-wrap items-center gap-x-sm">
                   <span x-show="row.document_reminded_at" class="text-caption text-ink-muted" x-text="\'Reminded \' + timeAgo(row.document_reminded_at)"></span>
-                  <button type="button" x-show="can(\'organisations.manage\')" @click.stop="remindOrgs(false, [row.id])"
+                  <button type="button" x-show="can(\'organisations.documents\')" @click.stop="remindOrgs(false, [row.id])"
                           class="text-caption font-semibold text-primary-dark hover:underline">Remind</button>
                 </span>
               </template>
@@ -156,7 +156,7 @@
           flipped. Stating the number up front is the difference between
           approving a record and knowing you are publishing three jobs.
         --}}
-        <template x-if="can('organisations.manage') && !orgDetail.data.organisation.verified">
+        <template x-if="can('organisations.verify') && !orgDetail.data.organisation.verified">
           <div class="mb-md flex flex-wrap items-center justify-between gap-md rounded-card border-hair border-primary-line bg-primary-light p-lg">
             <div class="min-w-0">
               <p class="text-bodysm font-semibold text-primary-dark">
@@ -190,7 +190,7 @@
         {{-- Withdrawing removes public trust from a live employer, so the
              reason is required: six months later it is the only thing that
              will explain why. --}}
-        <template x-if="can('organisations.manage') && orgDetail.data.organisation.verified">
+        <template x-if="can('organisations.verify') && orgDetail.data.organisation.verified">
           <div class="mb-md flex flex-col gap-sm rounded-card border-hair border-hairline bg-surface shadow-card p-lg sm:flex-row sm:items-center">
             <input x-model="orgUnverifyReason" placeholder="Reason for withdrawing verification (required)"
                    class="h-[46px] flex-1 rounded-field bg-surface-muted px-md text-input text-ink placeholder:text-ink-muted border-hair border-transparent outline-none transition-[border-color,box-shadow] duration-micro focus:border-focus focus:border-primary focus:shadow-glow">
@@ -231,7 +231,7 @@
                 </div>
                 {{-- The admin can add it for an employer who has not (sent
                      by email or WhatsApp) — or replace it. --}}
-                <template x-if="can('organisations.manage')">
+                <template x-if="can('organisations.documents')">
                   <label class="inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-sm rounded-button px-md text-btnghost font-semibold
                                 bg-surface text-ink border-btn border-hairline transition-colors duration-micro hover:bg-surface-muted"
                          :class="orgDocUploading && 'pointer-events-none opacity-60'">
@@ -340,7 +340,7 @@
                   <span class="font-normal text-ink-muted" x-text="'(' + orgDetail.data.jobs.length + ')'"></span>
                 </h2>
                 <div class="flex flex-wrap items-center gap-sm">
-                  <template x-if="can('organisations.manage') && orgDetail.data.organisation.verified && orgDetail.data.jobs_waiting > 0">
+                  <template x-if="can('organisations.verify') && orgDetail.data.organisation.verified && orgDetail.data.jobs_waiting > 0">
                     <button @click="approveAllCompanyJobs()"
                             class="inline-flex h-9 items-center justify-center gap-xs rounded-button px-md text-btnghost font-semibold
                                    bg-primary text-ink-onPrimary shadow-button transition-colors duration-micro hover:bg-primary-dark">
@@ -374,7 +374,7 @@
                             :class="stageTone(job.stage)" x-text="job.stage_label"></span>
                     </button>
                     <span class="hidden sm:inline" x-html="statusDot(job.status, 'job')"></span>
-                    <template x-if="can('jobs.manage') && job.awaiting_review && orgDetail.data.organisation.verified">
+                    <template x-if="can('jobs.approve') && job.awaiting_review && orgDetail.data.organisation.verified">
                       <button @click="approveCompanyJob(job.id)"
                               class="inline-flex h-9 shrink-0 items-center justify-center rounded-button px-md text-btnghost font-semibold
                                      bg-surface text-primary border-btn border-primary transition-colors duration-micro hover:bg-primary-light">

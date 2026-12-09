@@ -165,6 +165,26 @@
   }
   const JOB_LABELS = { pending_approval: 'Pending approval' }
 
+  /**
+   * Short words for a role's actions on the Roles cards ("Posted jobs: see,
+   * approve or reject"). An action missing here falls back to its catalogue
+   * label, so a new server-side action still reads sensibly.
+   */
+  const ROLE_ACTION_WORDS = {
+    'users.signout': 'sign out of all devices',
+    'jobs.approve': 'approve or reject',
+    'jobs.edit': 'pause, close and change expiry',
+    'applications.status': 'change status',
+    'organisations.verify': 'verify and approve waiting jobs',
+    'organisations.documents': 'upload documents and send reminders',
+    'billing.plans': 'change plans and prices',
+    'billing.refund': 'refund and test the gateway',
+    'catalog.manage': 'add, edit and reorder',
+    'content.manage': 'edit',
+    'team.manage': 'add admins and roles',
+  }
+  const lcFirst = (s) => (s ? s.charAt(0).toLowerCase() + s.slice(1) : '')
+
   // ── formatting ────────────────────────────────────────────────────────
   // Kept together so a date or a count never renders two different ways on
   // two screens. Mirrors admin_panel/src/lib/format.ts.
@@ -364,8 +384,10 @@
       // ── permissions ─────────────────────────────────────────────────
       /**
        * Whether the signed-in admin's role allows `perm` ("jobs.view",
-       * "jobs.manage"). `manage` implies `view`. The server checks every
-       * request anyway; this only decides what the panel offers.
+       * "jobs.approve"). Any action of a section implies its `view` (the
+       * server already lists the implied views; this is a fallback for a
+       * cached profile). The server checks every request anyway; this only
+       * decides what the panel offers.
        */
       can(perm) {
         const a = this.admin
@@ -373,7 +395,10 @@
         if (a.is_super_admin) return true
         const granted = a.permissions || []
         if (granted.includes('*') || granted.includes(perm)) return true
-        if (perm.endsWith('.view')) return granted.includes(perm.replace(/\.view$/, '.manage'))
+        if (perm.endsWith('.view')) {
+          const prefix = perm.slice(0, -'view'.length)
+          return granted.some((p) => p.startsWith(prefix))
+        }
         return false
       },
 
@@ -1892,6 +1917,12 @@
         return (form && form.errors && form.errors[field] && form.errors[field][0]) || ''
       },
 
+      /** Every server message on a form except those shown beside `fields`. */
+      otherErrors(form, fields) {
+        const errs = (form && form.errors) || {}
+        return Object.keys(errs).filter((k) => !fields.includes(k)).flatMap((k) => errs[k] || [])
+      },
+
       openPasswordForm() {
         this.profileOpen = false
         this.pwForm = { current_password: '', password: '', password_confirmation: '', show: false, errors: {}, saving: false }
@@ -1944,23 +1975,47 @@
         return !!(this.admin && row && row.id === this.admin.id)
       },
 
-      /** "Manages jobs, companies · Sees users, activity" — what a role allows, in words. */
+      /** Whether a role is the fixed Super admin (or an admin row holds it). */
+      isLockedRole(key) {
+        const role = this.roleByKey(key)
+        return role ? !!role.locked : key === 'super_admin'
+      },
+
+      /** Roles this admin may hand out: Super admin only by a super admin. */
+      assignableRoles() {
+        const superAdmin = !!(this.admin && this.admin.is_super_admin)
+        return this.team.roles.filter((r) => superAdmin || !r.locked)
+      },
+
+      /** Non-super admins cannot edit, deactivate or delete a super admin. */
+      canTouchAdmin(row) {
+        if (!this.can('team.manage')) return false
+        if (this.admin && this.admin.is_super_admin) return true
+        return this.isSelf(row) || !this.isLockedRole(row.role)
+      },
+
+      /**
+       * "Posted jobs: see, approve or reject · Audit log: see" — what a role
+       * allows, in words, from the permission catalogue.
+       */
       roleSummary(role) {
         const perms = role.permissions || []
         if (perms.includes('*')) return 'Everything, including the admin team and roles.'
-        const label = (s) => s.label
-        const manages = this.team.sections.filter((s) => perms.includes(s.key + '.manage')).map(label)
-        const sees = this.team.sections
-          .filter((s) => perms.includes(s.key + '.view') && !perms.includes(s.key + '.manage')).map(label)
-        const parts = []
-        if (manages.length) parts.push('Can change: ' + manages.join(', '))
-        if (sees.length) parts.push('Can see: ' + sees.join(', '))
-        return parts.join('. ') + (parts.length ? '.' : 'Nothing.')
+        const parts = this.team.sections
+          .map((s) => {
+            const actions = (s.actions || []).filter((a) => perms.includes(a.key))
+            if (!actions.length && !perms.includes(s.key + '.view')) return null
+            const words = ['see'].concat(actions.map((a) => ROLE_ACTION_WORDS[a.key] || lcFirst(a.label)))
+            return s.label + ': ' + words.join(', ')
+          })
+          .filter(Boolean)
+        return parts.length ? parts.join(' · ') + '.' : 'Nothing.'
       },
 
       // Admins
       openAdminForm(row = null) {
-        const fallbackRole = (this.team.roles.find((r) => r.key === 'viewer') || this.team.roles[0] || {}).key || ''
+        const offered = this.assignableRoles().filter((r) => !r.locked)
+        const fallbackRole = (offered.find((r) => r.key === 'viewer') || offered[0] || this.assignableRoles()[0] || {}).key || ''
         this.adminForm = row
           ? { id: row.id, name: row.name, email: row.email, password: '', role: row.role, self: this.isSelf(row),
               show: false, errors: {}, saving: false }
@@ -2013,43 +2068,62 @@
       },
 
       // Roles
-      /** Opens the matrix: a new role, a custom role to edit, or any role read-only. */
+      /**
+       * Opens the role editor: a new role, a role to edit, or a role read-only
+       * (Super admin, or for an admin without `team.manage`). `checked` maps
+       * every permission key of the catalogue to whether it is ticked.
+       */
       openRoleForm(role = null, readOnly = false) {
         const perms = role ? role.permissions || [] : ['dashboard.view']
         const all = perms.includes('*')
-        const matrix = {}
+        const checked = {}
         this.team.sections.forEach((s) => {
-          matrix[s.key] = {
-            view: all || perms.includes(s.key + '.view') || perms.includes(s.key + '.manage'),
-            manage: !!s.manage && (all || perms.includes(s.key + '.manage')),
-          }
+          const actions = s.actions || []
+          actions.forEach((a) => { checked[a.key] = all || perms.includes(a.key) })
+          checked[s.key + '.view'] = all || perms.includes(s.key + '.view') || actions.some((a) => checked[a.key])
         })
+        const locked = !!(role && role.locked)
         this.roleForm = {
           id: role ? role.id : null,
           key: role ? role.key : null,
           name: role ? role.name : '',
           description: role ? role.description || '' : '',
-          preset: !!(role && role.preset),
-          readOnly: readOnly || !!(role && role.preset) || !this.can('team.manage'),
-          matrix, errors: {}, saving: false,
+          locked,
+          readOnly: readOnly || locked || !this.can('team.manage'),
+          checked, errors: {}, saving: false,
         }
       },
 
-      /** Manage ticks View; un-ticking View un-ticks Manage. */
-      setRolePerm(sectionKey, kind, on) {
-        const row = this.roleForm.matrix[sectionKey]
-        row[kind] = on
-        if (kind === 'manage' && on) row.view = true
-        if (kind === 'view' && !on) row.manage = false
+      /** Ticking an action ticks its section's view; un-ticking view un-ticks its actions. */
+      setRolePerm(section, key, on) {
+        const c = this.roleForm.checked
+        c[key] = on
+        if (key === section.key + '.view') {
+          if (!on) (section.actions || []).forEach((a) => { c[a.key] = false })
+        } else if (on) {
+          c[section.key + '.view'] = true
+        }
+      },
+
+      /** Every permission key of a section: its view, then its actions. */
+      sectionKeys(section) {
+        return [section.key + '.view'].concat((section.actions || []).map((a) => a.key))
+      },
+
+      sectionAllOn(section) {
+        return this.sectionKeys(section).every((k) => this.roleForm.checked[k])
+      },
+
+      setSectionAll(section, on) {
+        this.sectionKeys(section).forEach((k) => { this.roleForm.checked[k] = on })
+      },
+
+      setAllRolePerms(on) {
+        this.team.sections.forEach((s) => this.setSectionAll(s, on))
       },
 
       rolePermissions() {
-        const out = []
-        Object.entries(this.roleForm.matrix).forEach(([key, row]) => {
-          if (row.manage) out.push(key + '.manage')
-          if (row.view) out.push(key + '.view')
-        })
-        return out
+        return Object.keys(this.roleForm.checked).filter((k) => this.roleForm.checked[k])
       },
 
       saveRole() {
@@ -2073,13 +2147,16 @@
             // Editing the role this admin holds changes what they can do.
             if (f.key && this.admin && this.admin.role === f.key) this.refreshProfile()
           })
-          .catch((e) => { if (e.errors) f.errors = e.errors; else this.showToast(e.message, true) })
+          .catch((e) => {
+            if (e.errors) f.errors = e.errors
+            else f.errors = { general: [e.message] }
+          })
           .finally(() => { f.saving = false })
       },
 
       deleteRole(role) {
         const t = this.team
-        if (t.rowBusy || role.preset || role.admins > 0) return
+        if (t.rowBusy || role.locked || !role.id || role.admins > 0) return
         if (!confirm(`Delete the role “${role.name}”? This cannot be undone.`)) return
         t.rowBusy = 'role-' + role.id
         this.api('/admin/team/roles/' + role.id, { method: 'DELETE' })

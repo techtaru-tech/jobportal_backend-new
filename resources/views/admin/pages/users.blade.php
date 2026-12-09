@@ -168,7 +168,7 @@
           </div>
           {{-- The one account-level action worth having: reversible (they sign
                in again with an OTP) and the only remedy for a lost phone. --}}
-          <button x-show="can('users.manage')" @click="revokeTokens()"
+          <button x-show="can('users.signout')" @click="revokeTokens()"
                   class="inline-flex h-[42px] items-center justify-center gap-sm rounded-button px-md text-btn font-semibold
                          bg-surface text-danger border-btn border-danger transition-[background-color,transform] duration-micro ease-out
                          hover:bg-danger-bg active:scale-[0.97]">

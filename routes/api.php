@@ -213,7 +213,7 @@ Route::prefix('v1')->group(function () {
     | which is minted with abilities `['*']` — from satisfying these routes.
     |
     | Each route then names the section permission it needs (`admin:jobs.view`,
-    | `admin:jobs.manage`), checked against the operator's role — see
+    | `admin:jobs.approve`), checked against the operator's role — see
     | App\Support\AdminPermissions and the Team page.
     */
     Route::prefix('admin')->group(function () {
@@ -229,8 +229,9 @@ Route::prefix('v1')->group(function () {
 
             /*
              * Role-based: every route names the section permission it needs
-             * (App\Support\AdminPermissions). `view` reads, `manage` changes —
-             * and every change is visible to end users.
+             * (App\Support\AdminPermissions): `x.view` to see a section, a
+             * named action (`jobs.approve`, `billing.refund`) to change things.
+             * Roles are made on the Team page from these.
              */
             Route::get('dashboard', Admin\DashboardController::class)->middleware('admin:dashboard.view');
 
@@ -242,16 +243,18 @@ Route::prefix('v1')->group(function () {
                 Route::get('users/{userId}', [Admin\UserController::class, 'show']);
             });
             Route::post('users/{userId}/revoke-tokens', [Admin\UserController::class, 'revokeTokens'])
-                ->middleware('admin:users.manage');
+                ->middleware('admin:users.signout');
 
             Route::middleware('admin:jobs.view')->group(function () {
                 Route::get('jobs', [Admin\JobPostingController::class, 'index']);
                 Route::get('jobs/stages', [Admin\JobPostingController::class, 'stages']);
                 Route::get('jobs/{jobId}', [Admin\JobPostingController::class, 'show']);
             });
-            Route::middleware('admin:jobs.manage')->group(function () {
+            Route::middleware('admin:jobs.edit')->group(function () {
                 Route::patch('jobs/{jobId}/status', [Admin\JobPostingController::class, 'updateStatus']);
                 Route::patch('jobs/{jobId}/expiry', [Admin\JobPostingController::class, 'updateExpiry']);
+            });
+            Route::middleware('admin:jobs.approve')->group(function () {
                 // The review queue. Every posting is created `pending_approval`
                 // and reaches candidates only through `approve`.
                 Route::post('jobs/{jobId}/approve', [Admin\JobPostingController::class, 'approve']);
@@ -263,15 +266,17 @@ Route::prefix('v1')->group(function () {
                 Route::get('applications/{reference}', [Admin\ApplicationController::class, 'show']);
             });
             Route::patch('applications/{reference}/status', [Admin\ApplicationController::class, 'updateStatus'])
-                ->middleware('admin:applications.manage');
+                ->middleware('admin:applications.status');
 
             Route::middleware('admin:organisations.view')->group(function () {
                 Route::get('organisations', [Admin\OrganisationController::class, 'index']);
                 Route::get('organisations/{organisationId}', [Admin\OrganisationController::class, 'show']);
             });
-            Route::middleware('admin:organisations.manage')->group(function () {
+            Route::middleware('admin:organisations.documents')->group(function () {
                 Route::post('organisations/remind-documents', [Admin\OrganisationController::class, 'remindDocuments']);
                 Route::post('organisations/{organisationId}/document', [Admin\OrganisationController::class, 'uploadDocument']);
+            });
+            Route::middleware('admin:organisations.verify')->group(function () {
                 Route::post('organisations/{organisationId}/verify', [Admin\OrganisationController::class, 'verify']);
                 Route::post('organisations/{organisationId}/unverify', [Admin\OrganisationController::class, 'unverify']);
                 Route::post('organisations/{organisationId}/approve-jobs', [Admin\OrganisationController::class, 'approveJobs']);
@@ -293,11 +298,13 @@ Route::prefix('v1')->group(function () {
                 Route::get('payments', [Admin\PaymentController::class, 'index']);
                 Route::get('payments/settings', [Admin\PaymentController::class, 'settings']);
             });
-            Route::middleware('admin:billing.manage')->group(function () {
+            Route::middleware('admin:billing.plans')->group(function () {
                 Route::put('plans', [Admin\PlanController::class, 'update']);
                 Route::post('plans/items', [Admin\PlanController::class, 'store']);
                 Route::patch('plans/items/{plan}', [Admin\PlanController::class, 'updatePlan'])->whereNumber('plan');
                 Route::delete('plans/items/{plan}', [Admin\PlanController::class, 'destroy'])->whereNumber('plan');
+            });
+            Route::middleware('admin:billing.refund')->group(function () {
                 Route::post('payments/settings/test', [Admin\PaymentController::class, 'testConnection']);
                 Route::post('payments/{order}/refund', [Admin\PaymentController::class, 'refund'])->whereNumber('order');
             });

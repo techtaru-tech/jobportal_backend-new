@@ -116,7 +116,7 @@
               <span x-html="statusDot(row.status, \'job\')"></span>
               <span class="mt-[2px] block text-caption text-ink-secondary" x-text="row.stage_label"></span>
               <span x-show="row.plan" class="block text-caption text-ink-muted" x-text="row.plan"></span>
-              <template x-if="can(\'jobs.manage\') && [\'active\', \'paused\', \'expired\', \'closed\'].includes(row.status)">
+              <template x-if="can(\'jobs.edit\') && [\'active\', \'paused\', \'expired\', \'closed\'].includes(row.status)">
                 <button type="button" @click.stop="toggleJobLive(row, () => loadJobs(jobs.meta?.current_page || 1))"
                         :class="row.status === \'active\' ? \'!border-danger !text-danger hover:!bg-danger-bg\' : \'\'"
                         class="mt-xs wa-btn-ghost-sm" x-text="row.status === \'active\' ? \'Deactivate\' : \'Activate\'"></button>
@@ -155,7 +155,7 @@
             <div class="mt-sm flex flex-wrap items-center gap-sm">
               <span x-html="statusDot(jobDetail.data.job.status, 'job')"></span>
               {{-- Switch the posting on or off for job seekers. --}}
-              <template x-if="can('jobs.manage') && ['active', 'paused', 'expired', 'closed'].includes(jobDetail.data.job.status)">
+              <template x-if="can('jobs.edit') && ['active', 'paused', 'expired', 'closed'].includes(jobDetail.data.job.status)">
                 <button type="button" @click="toggleJobLive(jobDetail.data.job, () => openJob(jobDetail.data.job.id))"
                         :class="jobDetail.data.job.status === 'active' ? '!border-danger !text-danger hover:!bg-danger-bg' : ''"
                         class="wa-btn-ghost-sm" x-text="jobDetail.data.job.status === 'active' ? 'Deactivate job' : 'Activate job'"></button>
@@ -176,7 +176,7 @@
         {{-- The company comes first: verify it, then approve. Or approve
              without the document — live for `document_grace_days` while the
              employer is reminded, then hidden until the document arrives. --}}
-        <template x-if="jobDetail.data.job.awaiting_review && !jobDetail.data.job.can_approve && can('jobs.manage')">
+        <template x-if="jobDetail.data.job.awaiting_review && !jobDetail.data.job.can_approve && can('jobs.approve')">
           <div class="mb-md flex flex-wrap items-center justify-between gap-md rounded-card border-hair border-warning/40 bg-warning-bg p-lg">
             <div class="min-w-0">
               <p class="text-bodysm font-semibold text-warning">The company is not verified yet.</p>
@@ -226,7 +226,7 @@
           </div>
         </template>
 
-        <template x-if="jobDetail.data.job.awaiting_review && jobDetail.data.job.can_approve && can('jobs.manage')">
+        <template x-if="jobDetail.data.job.awaiting_review && jobDetail.data.job.can_approve && can('jobs.approve')">
           <div class="mb-md flex flex-wrap items-center justify-between gap-md rounded-card border-hair border-primary-line bg-primary-light p-lg">
             <div class="min-w-0">
               <p class="text-bodysm font-semibold text-primary-dark">This job is waiting for approval.</p>
@@ -357,7 +357,7 @@
             {{-- Admin overrides. Unlike the recruiter endpoint this accepts any
                  status, including moves out of states the owner cannot leave —
                  that is the point of an override, and every one is audited. --}}
-            <template x-if="can('jobs.manage')">
+            <template x-if="can('jobs.edit')">
               <div class="rounded-card overflow-hidden bg-surface border-hair border-hairline shadow-card p-lg">
                 <div class="flex items-end gap-md mb-md"><h2 class="flex-1 text-h3 text-ink">Admin controls</h2></div>
                 <div class="space-y-md">

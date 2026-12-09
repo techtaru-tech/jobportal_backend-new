@@ -4,7 +4,6 @@ namespace App\Console\Commands;
 
 use App\Models\Admin;
 use App\Models\AdminRole;
-use App\Support\AdminPermissions;
 use Illuminate\Console\Command;
 use Illuminate\Support\Str;
 
@@ -24,7 +23,7 @@ class CreateAdmin extends Command
     public function handle(): int
     {
         $role = (string) $this->option('role');
-        $roles = array_merge(array_keys(AdminPermissions::PRESETS), AdminRole::pluck('key')->all());
+        $roles = AdminRole::keys();
         if (! in_array($role, $roles, true)) {
             $this->error('Unknown role. One of: '.implode(', ', $roles));
 

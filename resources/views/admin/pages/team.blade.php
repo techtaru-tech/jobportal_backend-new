@@ -3,8 +3,10 @@
   see and change. Reading needs `team.view`; every change needs
   `team.manage`. The server refuses an admin changing their own role,
   deactivating or deleting themselves, so those are not offered on the "You"
-  row. Preset roles are fixed; custom roles are built from the permission
-  matrix (rows = sections, View / Manage per section).
+  row. Only Super admin is fixed; every other role is built (and can be
+  edited or deleted) from the permission catalogue: per section a "see it"
+  permission plus its named actions. Only a super admin can hand out or touch
+  Super admin.
 --}}
 <template x-if="view === 'team'">
   <div class="animate-enter-up" x-init="loadTeam()">
@@ -95,7 +97,7 @@
                           x-text="row.last_login_at ? timeAgo(row.last_login_at) : 'Never'"></span>
                   </td>
                   <td class="px-lg py-md align-middle text-right" x-show="can('team.manage')">
-                    <div class="inline-flex items-center justify-end gap-sm">
+                    <div class="inline-flex items-center justify-end gap-sm" x-show="canTouchAdmin(row)">
                       <button type="button" @click="openAdminForm(row)" class="wa-btn-ghost-sm">Edit</button>
                       <template x-if="!isSelf(row)">
                         <span class="inline-flex items-center gap-sm">
@@ -129,8 +131,10 @@
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-xs">
                   <span class="text-bodysm font-semibold text-ink" x-text="role.name"></span>
-                  <span x-show="role.preset" class="rounded-full bg-surface-muted px-sm py-[1px] text-[11px] font-semibold text-ink-secondary">Preset</span>
-                  <span x-show="!role.preset" class="rounded-full bg-primary-light px-sm py-[1px] text-[11px] font-semibold text-primary-dark">Custom</span>
+                  <span x-show="role.locked" title="Super admin always has every permission and cannot be changed"
+                        class="inline-flex items-center gap-[3px] rounded-full bg-surface-muted px-sm py-[1px] text-[11px] font-semibold text-ink-secondary">
+                    <span x-html="ICONS.lock" class="[&>svg]:h-3 [&>svg]:w-3"></span> Fixed
+                  </span>
                 </div>
                 <p class="mt-[2px] text-caption text-ink-muted" x-text="role.description || 'No description.'"></p>
               </div>
@@ -139,12 +143,12 @@
             </div>
             <p class="flex-1 px-lg py-md text-caption text-ink-secondary" x-text="roleSummary(role)"></p>
             <div class="flex flex-wrap items-center justify-end gap-sm border-t border-hairline-divider px-lg py-sm">
-              <template x-if="role.preset || !can('team.manage')">
+              <template x-if="role.locked || !can('team.manage')">
                 <button type="button" @click="openRoleForm(role, true)" class="wa-btn-ghost-sm">
                   <span x-html="ICONS.eye" class="[&>svg]:h-4 [&>svg]:w-4"></span> View permissions
                 </button>
               </template>
-              <template x-if="!role.preset && can('team.manage')">
+              <template x-if="!role.locked && can('team.manage')">
                 <span class="inline-flex items-center gap-sm">
                   <button type="button" @click="openRoleForm(role)" class="wa-btn-ghost-sm">Edit</button>
                   {{-- A span carries the tooltip: a disabled button fires no hover events. --}}
@@ -226,7 +230,7 @@
               </template>
               <template x-if="!adminForm.self">
                 <div class="mt-xs space-y-xs">
-                  <template x-for="role in team.roles" :key="role.key">
+                  <template x-for="role in assignableRoles()" :key="role.key">
                     <label class="flex cursor-pointer items-start gap-sm rounded-field border-hair px-md py-sm transition-colors"
                            :class="adminForm.role === role.key ? 'border-primary bg-primary-light' : 'border-hairline hover:bg-surface-muted'">
                       <input type="radio" name="admin-role" :value="role.key" x-model="adminForm.role" class="mt-[3px] h-4 w-4 accent-[#D6202B]">
@@ -241,6 +245,12 @@
               <span x-show="fieldError(adminForm, 'role')" class="mt-[3px] block text-caption text-danger" x-text="fieldError(adminForm, 'role')"></span>
             </div>
 
+            {{-- Server refusals not tied to a field above ("only a super admin…",
+                 "you can only give permissions you have yourself…"). --}}
+            <template x-for="msg in otherErrors(adminForm, ['name', 'email', 'password', 'role'])" :key="msg">
+              <p class="rounded-field bg-danger-bg px-md py-sm text-caption text-danger" x-text="msg"></p>
+            </template>
+
             <div class="flex justify-end gap-sm pt-xs">
               <button type="button" @click="adminForm = null" class="wa-btn-ghost-sm">Cancel</button>
               <button type="submit" :disabled="adminForm.saving" class="wa-btn-sm"
@@ -253,12 +263,15 @@
 
     {{-- ── Add / edit / view a role ──────────────────────────────────── --}}
     <template x-if="roleForm">
-      <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-md sm:items-center"
+      {{-- Taller than most screens: `my-auto` centres it when it fits and
+           lets it scroll from the top when it does not (items-center would
+           push the top out of reach). --}}
+      <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-md"
            @keydown.escape.window="roleForm = null" @click.self="roleForm = null">
-        <div class="w-full max-w-[680px] rounded-card bg-surface shadow-card" role="dialog" aria-modal="true">
+        <div class="my-auto w-full max-w-[680px] rounded-card bg-surface shadow-card" role="dialog" aria-modal="true">
           <div class="flex items-center justify-between border-b border-hairline-divider px-lg py-md">
             <div>
-              <span class="block text-kicker text-ink-secondary" x-text="roleForm.preset ? 'PRESET ROLE' : 'ROLE'"></span>
+              <span class="block text-kicker text-ink-secondary" x-text="roleForm.locked ? 'FIXED ROLE' : 'ROLE'"></span>
               <h2 class="text-h3 text-ink" x-text="roleForm.readOnly ? roleForm.name : (roleForm.id ? 'Edit role' : 'Add a role')"></h2>
             </div>
             <button type="button" @click="roleForm = null" aria-label="Close"
@@ -288,51 +301,60 @@
             </template>
             <template x-if="roleForm.readOnly">
               <p class="rounded-field bg-canvas-alt px-md py-sm text-caption text-ink-secondary"
-                 x-text="(roleForm.description ? roleForm.description + ' ' : '') + (roleForm.preset ? 'Preset roles cannot be changed.' : '')"></p>
+                 x-text="(roleForm.description ? roleForm.description + ' ' : '') + (roleForm.locked ? 'This role always has every permission and cannot be changed.' : '')"></p>
             </template>
 
-            {{-- The permission matrix --}}
-            <div class="overflow-hidden rounded-card border-hair border-hairline">
-              <table class="w-full border-collapse text-left">
-                <thead class="bg-surface">
-                  <tr>
-                    <th scope="col" class="border-b border-hairline px-md py-sm text-kicker text-ink-muted">SECTION</th>
-                    <th scope="col" class="w-[84px] border-b border-hairline px-md py-sm text-center text-kicker text-ink-muted">VIEW</th>
-                    <th scope="col" class="w-[84px] border-b border-hairline px-md py-sm text-center text-kicker text-ink-muted">MANAGE</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <template x-for="section in team.sections" :key="section.key">
-                    <tr class="border-b border-hairline-divider last:border-0">
-                      <td class="px-md py-sm align-top">
-                        <span class="block text-bodysm font-semibold text-ink" x-text="section.label"></span>
-                        <span class="block text-caption text-ink-muted" x-text="'View: ' + section.view"></span>
-                        <span x-show="section.manage" class="block text-caption text-ink-muted" x-text="'Manage: ' + section.manage"></span>
-                      </td>
-                      <td class="px-md py-sm text-center align-top">
-                        <input type="checkbox" :aria-label="'View ' + section.label" :disabled="roleForm.readOnly"
-                               :checked="roleForm.matrix[section.key].view"
-                               @change="setRolePerm(section.key, 'view', $event.target.checked)"
-                               class="mt-[3px] h-4 w-4 accent-[#D6202B] disabled:opacity-70">
-                      </td>
-                      <td class="px-md py-sm text-center align-top">
-                        <template x-if="section.manage">
-                          <input type="checkbox" :aria-label="'Manage ' + section.label" :disabled="roleForm.readOnly"
-                                 :checked="roleForm.matrix[section.key].manage"
-                                 @change="setRolePerm(section.key, 'manage', $event.target.checked)"
-                                 class="mt-[3px] h-4 w-4 accent-[#D6202B] disabled:opacity-70">
-                        </template>
-                        <template x-if="!section.manage">
-                          <span class="text-caption text-ink-muted" title="This section has nothing to change">—</span>
-                        </template>
-                      </td>
-                    </tr>
-                  </template>
-                </tbody>
-              </table>
+            {{-- Permissions, one block per section: "see it" plus its actions. --}}
+            <div>
+              <div class="mb-sm flex flex-wrap items-center justify-between gap-sm">
+                <span class="block text-caption text-ink-muted">Permissions</span>
+                <div x-show="!roleForm.readOnly" class="flex items-center gap-sm">
+                  <button type="button" @click="setAllRolePerms(true)" class="text-caption font-semibold text-primary-dark hover:underline">Select all</button>
+                  <span aria-hidden="true" class="text-caption text-ink-muted">·</span>
+                  <button type="button" @click="setAllRolePerms(false)" class="text-caption font-semibold text-primary-dark hover:underline">Clear</button>
+                </div>
+              </div>
+              <div class="overflow-hidden rounded-card border-hair border-hairline">
+                <template x-for="section in team.sections" :key="section.key">
+                  <div class="border-b border-hairline-divider px-md py-sm last:border-0"
+                       :class="roleForm.checked[section.key + '.view'] ? 'bg-surface' : 'bg-canvas-alt'">
+                    <div class="flex items-center justify-between gap-md">
+                      <span class="text-bodysm font-semibold text-ink" x-text="section.label"></span>
+                      <label x-show="!roleForm.readOnly && (section.actions || []).length" class="inline-flex shrink-0 cursor-pointer items-center gap-xs text-caption text-ink-secondary">
+                        <input type="checkbox" :checked="sectionAllOn(section)" :data-section-all="section.key" @change="setSectionAll(section, $event.target.checked)"
+                               :aria-label="'Everything in ' + section.label" class="h-4 w-4 accent-[#D6202B]">
+                        All
+                      </label>
+                    </div>
+                    <div class="mt-xs space-y-[6px]">
+                      <label class="flex items-start gap-sm" :class="!roleForm.readOnly && 'cursor-pointer'">
+                        <input type="checkbox" :disabled="roleForm.readOnly" :data-perm="section.key + '.view'"
+                               :checked="roleForm.checked[section.key + '.view']"
+                               @change="setRolePerm(section, section.key + '.view', $event.target.checked)"
+                               class="mt-[3px] h-4 w-4 shrink-0 accent-[#D6202B] disabled:opacity-70">
+                        <span class="min-w-0">
+                          <span class="block text-bodysm text-ink">Can see this section</span>
+                          <span class="block text-caption text-ink-muted" x-text="section.view"></span>
+                        </span>
+                      </label>
+                      <template x-for="action in (section.actions || [])" :key="action.key">
+                        <label class="flex items-start gap-sm pl-lg" :class="!roleForm.readOnly && 'cursor-pointer'">
+                          <input type="checkbox" :disabled="roleForm.readOnly" :data-perm="action.key"
+                                 :checked="roleForm.checked[action.key]"
+                                 @change="setRolePerm(section, action.key, $event.target.checked)"
+                                 class="mt-[3px] h-4 w-4 shrink-0 accent-[#D6202B] disabled:opacity-70">
+                          <span class="block text-bodysm text-ink" x-text="action.label"></span>
+                        </label>
+                      </template>
+                    </div>
+                  </div>
+                </template>
+              </div>
             </div>
-            <span x-show="fieldError(roleForm, 'permissions')" class="block text-caption text-danger" x-text="fieldError(roleForm, 'permissions')"></span>
-            <p x-show="!roleForm.readOnly" class="text-caption text-ink-muted">Ticking Manage also ticks View. Admins with this role get the change the next time the panel loads.</p>
+            <template x-for="msg in otherErrors(roleForm, ['name', 'description'])" :key="msg">
+              <p class="rounded-field bg-danger-bg px-md py-sm text-caption text-danger" x-text="msg"></p>
+            </template>
+            <p x-show="!roleForm.readOnly" class="text-caption text-ink-muted">Ticking an action also lets the role see its section. Admins with this role get the change at once.</p>
 
             <div class="flex justify-end gap-sm pt-xs">
               <button type="button" @click="roleForm = null" class="wa-btn-ghost-sm" x-text="roleForm.readOnly ? 'Close' : 'Cancel'"></button>

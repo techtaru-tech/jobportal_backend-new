@@ -22,9 +22,9 @@ use Illuminate\Validation\ValidationException;
  *  POST   /admin/team/admins          add an admin with a password (team.manage)
  *  PATCH  /admin/team/admins/{id}     name, email, role, active, new password
  *  DELETE /admin/team/admins/{id}
- *  GET    /admin/team/roles           presets + custom roles + permission catalogue
- *  POST   /admin/team/roles           add a custom role
- *  PATCH  /admin/team/roles/{id}      edit a custom role
+ *  GET    /admin/team/roles           Super admin (fixed) + every role + permission catalogue
+ *  POST   /admin/team/roles           add a role with its permissions
+ *  PATCH  /admin/team/roles/{id}      rename it, change what it may do
  *  DELETE /admin/team/roles/{id}      only when nobody has it
  *
  * Guard rails: nobody can lock themselves out (change their own role,
@@ -63,6 +63,8 @@ class TeamController extends ApiController
             'role' => ['required', 'string', Rule::in($this->roleKeys())],
         ]);
 
+        $this->assertCanAssignRole($request->user(), $v['role']);
+
         $admin = Admin::create([
             'name' => $v['name'],
             'email' => Str::lower($v['email']),
@@ -88,6 +90,13 @@ class TeamController extends ApiController
 
         $me = $request->user();
         $isSelf = $me->id === $admin->id;
+
+        if (! $me->isSuperAdmin() && $admin->isSuperAdmin()) {
+            $this->fail('admin', 'Only a super admin can change a super admin.');
+        }
+        if (isset($v['role'])) {
+            $this->assertCanAssignRole($me, $v['role']);
+        }
 
         if ($isSelf && isset($v['role']) && $v['role'] !== $admin->roleKey()) {
             $this->fail('role', 'You cannot change your own role.');
@@ -140,6 +149,9 @@ class TeamController extends ApiController
         if ($request->user()->id === $admin->id) {
             $this->fail('admin', 'You cannot delete your own account.');
         }
+        if (! $request->user()->isSuperAdmin() && $admin->isSuperAdmin()) {
+            $this->fail('admin', 'Only a super admin can remove a super admin.');
+        }
         if ($admin->isSuperAdmin() && $admin->is_active && $this->activeSuperAdmins() <= 1) {
             $this->fail('admin', 'This is the last active super admin.');
         }
@@ -159,18 +171,15 @@ class TeamController extends ApiController
         $count = fn (string $key) => (int) ($counts[$key] ?? 0)
             + ($key === AdminPermissions::SUPER_ADMIN ? (int) ($counts['admin'] ?? 0) : 0);
 
-        $roles = [];
-        foreach (AdminPermissions::PRESETS as $key => $preset) {
-            $roles[] = [
-                'id' => null,
-                'key' => $key,
-                'name' => $preset['name'],
-                'description' => $preset['description'],
-                'permissions' => $preset['permissions'] === ['*'] ? ['*'] : AdminPermissions::normalise($preset['permissions']),
-                'preset' => true,
-                'admins' => $count($key),
-            ];
-        }
+        $roles = [[
+            'id' => null,
+            'key' => AdminPermissions::SUPER_ADMIN,
+            'name' => AdminRole::SUPER_ADMIN_NAME,
+            'description' => 'Full access, including the admin team. Fixed, so someone can always fix access.',
+            'permissions' => ['*'],
+            'locked' => true,
+            'admins' => $count(AdminPermissions::SUPER_ADMIN),
+        ]];
         foreach (AdminRole::orderBy('name')->get() as $role) {
             $roles[] = [
                 'id' => $role->id,
@@ -178,7 +187,7 @@ class TeamController extends ApiController
                 'name' => $role->name,
                 'description' => $role->description,
                 'permissions' => AdminPermissions::normalise($role->permissions ?? []),
-                'preset' => false,
+                'locked' => false,
                 'admins' => $count($role->key),
             ];
         }
@@ -192,11 +201,12 @@ class TeamController extends ApiController
     public function storeRole(Request $request): JsonResponse
     {
         $v = $this->validateRole($request);
+        $this->assertCanGrant($request->user(), $v['permissions']);
 
         $key = Str::slug($v['name'], '_') ?: 'role';
         $base = Str::limit($key, 34, '');
         $i = 1;
-        while (isset(AdminPermissions::PRESETS[$key]) || isset(AdminPermissions::LEGACY_ALIASES[$key]) || AdminRole::where('key', $key)->exists()) {
+        while ($key === AdminPermissions::SUPER_ADMIN || isset(AdminPermissions::LEGACY_ALIASES[$key]) || AdminRole::where('key', $key)->exists()) {
             $key = $base.'_'.(++$i);
         }
 
@@ -217,8 +227,17 @@ class TeamController extends ApiController
     public function updateRole(Request $request, AdminRole $role): JsonResponse
     {
         $v = $this->validateRole($request, $role);
+        $me = $request->user();
+        $this->assertCanGrant($me, $v['permissions']);
+
+        // Editing your own role must not take away your way back in here.
+        if (! $me->isSuperAdmin() && $me->roleKey() === $role->key
+            && ! in_array('team.manage', AdminPermissions::normalise($v['permissions']), true)) {
+            $this->fail('permissions', 'You cannot remove "team" access from your own role.');
+        }
 
         $before = ['name' => $role->name, 'description' => $role->description, 'permissions' => $role->permissions];
+        // Read on every request, so the change applies to its holders at once.
         $role->fill([
             'name' => $v['name'],
             'description' => $v['description'] ?? null,
@@ -256,7 +275,7 @@ class TeamController extends ApiController
             'permissions.*' => ['string', Rule::in(AdminPermissions::all())],
         ]);
 
-        $taken = collect(AdminPermissions::PRESETS)->pluck('name')
+        $taken = collect([AdminRole::SUPER_ADMIN_NAME])
             ->merge(AdminRole::when($role, fn ($q) => $q->whereKeyNot($role->id))->pluck('name'))
             ->map(fn ($n) => Str::lower($n));
         if ($taken->contains(Str::lower($v['name']))) {
@@ -269,14 +288,44 @@ class TeamController extends ApiController
     /** @return list<string> */
     private function roleKeys(): array
     {
-        return array_merge(array_keys(AdminPermissions::PRESETS), AdminRole::pluck('key')->all());
+        return AdminRole::keys();
     }
 
     /** @return array<string, string> key => name */
     private function roleNames(): array
     {
-        return collect(AdminPermissions::PRESETS)->map(fn ($p) => $p['name'])
-            ->merge(AdminRole::pluck('name', 'key'))->all();
+        return [AdminPermissions::SUPER_ADMIN => AdminRole::SUPER_ADMIN_NAME] + AdminRole::pluck('name', 'key')->all();
+    }
+
+    /**
+     * No climbing: only a super admin hands out Super admin, touches a super
+     * admin's account, or grants permissions the giver does not hold.
+     *
+     * @param  list<string>  $permissions
+     */
+    private function assertCanGrant(Admin $me, array $permissions): void
+    {
+        if ($me->isSuperAdmin()) {
+            return;
+        }
+        $missing = array_values(array_filter(
+            AdminPermissions::normalise($permissions),
+            fn ($p) => ! $me->hasPermission($p),
+        ));
+        if ($missing) {
+            $this->fail('permissions', 'You can only give permissions you have yourself: '.implode(', ', $missing).'.');
+        }
+    }
+
+    private function assertCanAssignRole(Admin $me, string $roleKey): void
+    {
+        if ($me->isSuperAdmin()) {
+            return;
+        }
+        if ($roleKey === AdminPermissions::SUPER_ADMIN) {
+            $this->fail('role', 'Only a super admin can make someone a super admin.');
+        }
+        $this->assertCanGrant($me, AdminRole::where('key', $roleKey)->value('permissions') ?? []);
     }
 
     private function activeSuperAdmins(): int

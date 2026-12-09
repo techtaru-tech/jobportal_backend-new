@@ -113,12 +113,10 @@ class AuthController extends ApiController
             'name' => $admin->name,
             'email' => $admin->email,
             'role' => $admin->roleKey(),
-            'role_name' => AdminPermissions::PRESETS[$admin->roleKey()]['name']
-                ?? AdminRole::where('key', $admin->roleKey())->value('name')
-                ?? $admin->roleKey(),
+            'role_name' => AdminRole::nameOf($admin->roleKey()),
             // The panel shows only the sections these allow, and hides the
             // change controls a role lacks, rather than collecting 403s.
-            'permissions' => $admin->permissions() === ['*'] ? AdminPermissions::all() : AdminPermissions::normalise($admin->permissions()),
+            'permissions' => $admin->permissions() === ['*'] ? AdminPermissions::all() : $admin->permissions(),
             'is_super_admin' => $admin->isSuperAdmin(),
             'can_write' => $admin->canWrite(),
             'last_login_at' => $admin->last_login_at?->toIso8601String(),

@@ -47,7 +47,7 @@ class AdminRolesTest extends TestCase
         $this->getJson("{$this->api}/admin/auth/me")->assertOk()
             ->assertJsonPath('data.admin.role', 'manager')
             ->assertJsonPath('data.admin.is_super_admin', false)
-            ->assertJsonFragment(['billing.manage'])
+            ->assertJsonFragment(['billing.refund'])
             ->assertJsonMissing(['team.view']);
     }
 
@@ -88,16 +88,18 @@ class AdminRolesTest extends TestCase
         ])->assertStatus(422)->json(); // unknown permission refused
 
         $key = $this->postJson("{$this->api}/admin/team/roles", [
-            'name' => 'Payments desk', 'permissions' => ['billing.manage'],
+            'name' => 'Payments desk', 'permissions' => ['billing.refund'],
         ])->assertCreated()->json('data.key');
 
-        $this->assertSame(['billing.manage', 'billing.view'], AdminRole::where('key', $key)->first()->permissions);
+        $this->assertSame(['billing.refund', 'billing.view'], AdminRole::where('key', $key)->first()->permissions);
 
         $desk = Admin::create(['name' => 'D', 'email' => 'd@inthes.test', 'password' => 'secret123', 'role' => $key, 'is_active' => true]);
         Sanctum::actingAs($desk, [Admin::ABILITY]);
 
         $this->getJson("{$this->api}/admin/payments")->assertOk();
         $this->getJson("{$this->api}/admin/jobs")->assertForbidden();
+        // refund, but not prices
+        $this->putJson("{$this->api}/admin/plans", [])->assertForbidden();
     }
 
     public function test_a_role_in_use_cannot_be_deleted(): void
@@ -158,5 +160,64 @@ class AdminRolesTest extends TestCase
         ])->assertOk();
 
         $this->assertTrue(\Illuminate\Support\Facades\Hash::check('newpass123', $admin->fresh()->password));
+    }
+
+    public function test_the_default_roles_are_editable_rows(): void
+    {
+        $this->actingAsAdmin();
+
+        $roles = collect($this->getJson("{$this->api}/admin/team/roles")->assertOk()->json('data.roles'));
+        $this->assertTrue($roles->firstWhere('key', 'super_admin')['locked']);
+        $moderator = $roles->firstWhere('key', 'moderator');
+        $this->assertFalse($moderator['locked']);
+
+        // Take approving away from moderators: it applies at once.
+        $this->patchJson("{$this->api}/admin/team/roles/{$moderator['id']}", [
+            'name' => 'Moderator', 'permissions' => ['jobs.view', 'organisations.verify'],
+        ])->assertOk();
+
+        $this->actingAsAdmin('moderator');
+        $this->postJson("{$this->api}/admin/jobs/j_1/approve")->assertForbidden();
+        $this->getJson("{$this->api}/admin/organisations")->assertOk();
+    }
+
+    public function test_a_fine_grained_permission_allows_only_its_action(): void
+    {
+        $this->actingAsAdmin();
+        $key = $this->postJson("{$this->api}/admin/team/roles", [
+            'name' => 'Approver', 'permissions' => ['jobs.approve'],
+        ])->assertCreated()->json('data.key');
+
+        $approver = Admin::create(['name' => 'A', 'email' => 'ap@inthes.test', 'password' => 'secret123', 'role' => $key, 'is_active' => true]);
+        Sanctum::actingAs($approver, [Admin::ABILITY]);
+
+        $this->getJson("{$this->api}/admin/jobs")->assertOk(); // approve implies view
+        $this->patchJson("{$this->api}/admin/jobs/j_1/expiry", ['expires_at' => now()->addWeek()->toDateString()])->assertForbidden();
+    }
+
+    public function test_a_non_super_admin_with_team_access_cannot_climb(): void
+    {
+        $this->actingAsAdmin();
+        $key = $this->postJson("{$this->api}/admin/team/roles", [
+            'name' => 'Team lead', 'permissions' => ['team.manage', 'jobs.view'],
+        ])->assertCreated()->json('data.key');
+        $lead = Admin::create(['name' => 'L', 'email' => 'lead@inthes.test', 'password' => 'secret123', 'role' => $key, 'is_active' => true]);
+        $super = Admin::create(['name' => 'S', 'email' => 'super2@inthes.test', 'password' => 'secret123', 'role' => 'super_admin', 'is_active' => true]);
+        Sanctum::actingAs($lead, [Admin::ABILITY]);
+
+        $this->postJson("{$this->api}/admin/team/admins", [
+            'name' => 'X', 'email' => 'x@inthes.test', 'password' => 'secret123', 'role' => 'super_admin',
+        ])->assertStatus(422)->assertJsonValidationErrors('role');
+        $this->postJson("{$this->api}/admin/team/roles", [
+            'name' => 'Rich', 'permissions' => ['billing.refund'],
+        ])->assertStatus(422)->assertJsonValidationErrors('permissions');
+        $this->patchJson("{$this->api}/admin/team/admins/{$super->id}", ['is_active' => false])->assertStatus(422);
+        $roleId = \App\Models\AdminRole::where('key', $key)->value('id');
+        $this->patchJson("{$this->api}/admin/team/roles/{$roleId}", ['name' => 'Team lead', 'permissions' => ['jobs.view']])
+            ->assertStatus(422);
+
+        $this->postJson("{$this->api}/admin/team/admins", [
+            'name' => 'Y', 'email' => 'y@inthes.test', 'password' => 'secret123', 'role' => 'viewer',
+        ])->assertStatus(422); // viewer can see more than the lead
     }
 }
