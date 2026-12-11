@@ -519,11 +519,10 @@
         const place = await window.Inthes.reverseGeocode(latitude, longitude)
         if (place && place.address) {
           this.pf.address = place.address.slice(0, 255)
-          const states = Object.keys(Alpine.store('opts').data?.state_cities || {})
-          const state = window.Inthes.findIn(states, place.state, place.address)
+          // City / town → its district (a village) → nearest listed city.
+          const { state, city } = await window.Inthes.locate(place, latitude, longitude)
           if (state) {
             this.pf.home_state = state
-            const city = window.Inthes.findIn(window.Inthes.citiesOf(state), place.city, place.district, place.address)
             this.pf.home_city = city || (window.Inthes.citiesOf(state).includes(this.pf.home_city) ? this.pf.home_city : '')
           }
           this.pf.home_pincode = /^[0-9]{6}$/.test(String(place.pincode || '').trim()) ? String(place.pincode).trim() : ''

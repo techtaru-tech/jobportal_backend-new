@@ -894,12 +894,38 @@
    * window first, and the payment it returns is what the server verifies.
    */
   async function confirmOrder(orderId, checkout = null) {
+    const isRazorpay = checkout && checkout.requires_sdk && checkout.gateway === 'razorpay'
     let payload = {}
-    if (checkout && checkout.requires_sdk && checkout.gateway === 'razorpay') {
-      payload = await razorpayPay(checkout)
+    if (isRazorpay) {
+      try {
+        payload = await razorpayPay(checkout)
+      } catch (e) {
+        // Closed the window — but a QR may already have been paid on a phone.
+        // Ask Razorpay before calling it cancelled.
+        if (e.cancelled) {
+          const paid = await syncOrder(orderId, 2)
+          if (paid) return paid
+        }
+        throw e
+      }
     }
-    const res = await api(`/payments/orders/${orderId}/confirm`, { method: 'POST', body: { gateway_payload: payload } })
+    let res
+    try {
+      res = await api(`/payments/orders/${orderId}/confirm`, { method: 'POST', body: { gateway_payload: payload } })
+    } catch (e) {
+      // 409: paid but still processing at Razorpay — keep checking for a bit.
+      if (e.status === 409 && isRazorpay) {
+        const paid = await syncOrder(orderId, 6)
+        if (paid) return paid
+        e.pending = true
+      }
+      throw e
+    }
     const order = res.data?.order || res.data
+    if (isRazorpay && order?.status === 'created') {
+      const paid = await syncOrder(orderId, 6)
+      if (paid) return paid
+    }
     // Taken but not settled yet (payment_order.dart isPending): not a failure.
     // Thrown so no caller toasts success; `pending` lets it say so calmly.
     if (order?.status === 'pending') {
@@ -907,8 +933,31 @@
       err.pending = true
       throw err
     }
+    if (order?.status === 'created') {
+      const err = new Error("Your payment is processing. We'll apply it as soon as it completes.")
+      err.pending = true
+      throw err
+    }
     if (order?.status && order.status !== 'paid') throw new Error(order.failure_reason || 'Payment failed. You were not charged.')
     return order
+  }
+
+  /**
+   * Asks the server to check order [orderId] with Razorpay, up to [tries]
+   * times a few seconds apart. Resolves with the order once it is paid,
+   * or null if it still isn't.
+   */
+  async function syncOrder(orderId, tries) {
+    for (let i = 0; i < tries; i++) {
+      if (i) await new Promise((r) => setTimeout(r, 4000))
+      try {
+        const res = await api(`/payments/orders/${orderId}/sync`, { method: 'POST' })
+        const order = res.data?.order || res.data
+        if (order?.status === 'paid') return order
+        if (order?.status && order.status !== 'created') return null
+      } catch (e) { /* try again */ }
+    }
+    return null
   }
 
   // ── reference data ──────────────────────────────────────────────────
@@ -978,9 +1027,10 @@
    * It used to keep only the first comma part, which for a house is just its number.
    */
   function localityOf(address, city = '', state = '') {
-    const drop = new Set([city, state, 'india'].map((s) => String(s || '').trim().toLowerCase()).filter(Boolean))
+    // Compared loosely, so "Pune District" goes with city "Pune".
+    const drop = new Set([city, state, 'india'].map((s) => nameKey(s)).filter(Boolean))
     return String(address || '').split(',').map((p) => p.trim()).filter(Boolean)
-      .filter((p) => !drop.has(p.toLowerCase()) && !/^\d{6}$/.test(p)).join(', ')
+      .filter((p) => !drop.has(nameKey(p)) && !/^\d{6}$/.test(p)).join(', ')
   }
 
   /**
@@ -997,14 +1047,126 @@
       const state = a.state || ''
       // Ward / zone names ("Ward 130 Subash Nagar") are administrative, not an address line.
       const area = (v) => (v && !/^ward\b/i.test(v) && !/municipal corporation|zone$/i.test(v) ? v : '')
+      // Mandal / tehsil / taluka: OSM files it under county (or municipality).
+      const subDistrict = a.county || (a.municipality && a.municipality !== city ? a.municipality : '') || a.subdistrict || ''
+      const district = a.state_district || a.district || ''
       return {
+        // The full address, most specific first: house → street → area →
+        // village / town → mandal → district → state. localityOf() later drops
+        // whatever ends up in the City / State fields.
         address: joinAddressParts([
-          a.house_number, a.house_name, a.building, a.road, a.neighbourhood, a.residential, a.quarter, a.industrial,
-          area(a.suburb), a.hamlet, city, state,
+          a.house_number, a.house_name, a.building, a.amenity, a.shop, a.office, a.road, a.neighbourhood, a.residential,
+          a.quarter, a.industrial, area(a.suburb), area(a.city_district), a.hamlet, a.village, a.town, city,
+          subDistrict, district, state,
         ]),
-        city, district: a.state_district || a.county || '', state, pincode: a.postcode || '',
+        city, district: district || a.county || '', subDistrict, state, pincode: a.postcode || '',
+        // Each piece separately, for anyone who needs one of them.
+        parts: {
+          house: a.house_number || a.house_name || a.building || '', road: a.road || '',
+          area: area(a.suburb) || a.neighbourhood || a.residential || a.quarter || '',
+          village: a.village || a.hamlet || '', town: a.town || a.city || '', subDistrict, district, state,
+          pincode: a.postcode || '',
+        },
+        // Every place name around the point, nearest first — a village's own
+        // name is rarely on the city list, but its district usually is.
+        names: [a.city, a.town, a.municipality, a.city_district, a.village, a.suburb, a.state_district, a.county, a.district].filter(Boolean),
       }
     } catch (e) { return null }
+  }
+
+  /**
+   * A place name reduced for comparing: "Ranga Reddy District" and
+   * "Rangareddy", "Hanamkonda" and "Hanumakonda", "Bengaluru Urban" and
+   * "Bengaluru" all compare equal.
+   */
+  const NAME_ALIASES = {
+    hanamkonda: 'hanumakonda', bangalore: 'bengaluru', mysore: 'mysuru', gurgaon: 'gurugram',
+    mangalore: 'mangaluru', belgaum: 'belagavi', bombay: 'mumbai', calcutta: 'kolkata', madras: 'chennai',
+    trivandrum: 'thiruvananthapuram', cochin: 'kochi', ernakulam: 'kochi', vizag: 'visakhapatnam',
+    allahabad: 'prayagraj', baroda: 'vadodara', pondicherry: 'puducherry', newdelhi: 'delhi',
+    poona: 'pune', gulbarga: 'kalaburagi', shimoga: 'shivamogga', tumkur: 'tumakuru', bellary: 'ballari',
+    bijapur: 'vijayapura', hubli: 'hubballi', mahbubnagar: 'mahabubnagar', bhupalpally: 'jayashankarbhupalpally',
+    yadadri: 'yadadribhuvanagiri', medchal: 'medchalmalkajgiri', malkajgiri: 'medchalmalkajgiri',
+    asifabad: 'kumurambheemasifabad', kothagudem: 'bhadradrikothagudem', gadwal: 'jogulambagadwal', sircilla: 'rajannasircilla',
+  }
+  function nameKey(s) {
+    const k = String(s || '').toLowerCase()
+      .replace(/\b(district|dist|mandal|tehsil|taluka|taluk|division|urban|rural|city|municipal corporation|nagar nigam)\b/g, '')
+      .replace(/[^a-z]/g, '')
+    return NAME_ALIASES[k] || k
+  }
+
+  /**
+   * The names the map gives for [lat, lng] looked at from further out —
+   * zoom 10 is the city / town that contains the point, zoom 8 its district.
+   * For a village whose own name and district are not on our list, this is
+   * the town the map itself says it belongs to.
+   */
+  async function widerNames(lat, lng) {
+    const names = []
+    for (const zoom of [10, 8]) {
+      try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&accept-language=en&zoom=${zoom}&lat=${lat}&lon=${lng}`)
+        if (!res.ok) continue
+        const j = await res.json()
+        const a = j.address || {}
+        names.push(j.name, a.city, a.town, a.municipality, a.city_district, a.county, a.state_district, a.district)
+      } catch (e) { /* keep what we have */ }
+    }
+    return names.filter(Boolean)
+  }
+
+  /**
+   * placeIn, and when the point's own names give no city, asks the map again
+   * from further out (widerNames) before giving up — so a village still gets
+   * the city or district it sits in. All from the map; nothing stored.
+   */
+  async function locate(place, lat, lng, cities = null, maxKm = 80) {
+    let found = placeIn(place, lat, lng, cities, maxKm)
+    if (found.city || lat == null || lng == null) return found
+    const wider = await widerNames(lat, lng)
+    if (!wider.length) return found
+    const more = Object.assign({}, place || {}, { names: [...((place && place.names) || []), ...wider] })
+    found = placeIn(more, lat, lng, cities, maxKm)
+    return found
+  }
+
+  /** Straight-line km between two points (good enough for "nearest city"). */
+  function kmBetween(lat1, lng1, lat2, lng2) {
+    return Math.hypot(lat2 - lat1, (lng2 - lng1) * Math.cos(lat1 * Math.PI / 180)) * 111
+  }
+
+  /**
+   * The state and city on our lists for a reverse-geocoded [place] at
+   * [lat, lng] — what every "Use current location" fills in. In order:
+   *  1. the city / town itself is on the list;
+   *  2. else its district is (a village → "Karimnagar");
+   *  3. else the nearest listed city of that state, within [maxKm] (80 km).
+   * Returns { state, city } — either may be '' when nothing fits.
+   */
+  function placeIn(place, lat, lng, cities = null, maxKm = 80) {
+    const data = $opts().data || {}
+    const states = data.state_cities || {}
+    const coords = data.city_coordinates || {}
+    let state = place ? findIn(Object.keys(states), place.state, place.address) : ''
+    const list = cities || (state ? states[state] || [] : [])
+    let city = place ? findIn(list, ...(place.names || [place.city, place.district]), place.address) : ''
+
+    if (!city && lat != null && lng != null) {
+      let best = null
+      const pool = cities || (state ? list : Object.values(states).flat())
+      for (const name of pool) {
+        const c = coords[name]
+        if (!c) continue
+        const d = kmBetween(lat, lng, c.lat, c.lng)
+        if (!best || d < best.d) best = { name, d }
+      }
+      if (best && best.d < maxKm) {
+        city = best.name
+        if (!state && !cities) state = Object.keys(states).find((st) => states[st].includes(best.name)) || ''
+      }
+    }
+    return { state, city }
   }
 
   // ── chip icons (post_job_view / personal_fields / company_form_fields) ──
@@ -1170,6 +1332,13 @@
       const hit = byLength.find((c) => new RegExp('\\b' + c.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b').test(text))
       if (hit) return hit
     }
+    // Spelling and suffix differences: "Rangareddy", "Hanamkonda", "Karimnagar District".
+    for (const t of texts) {
+      const want = nameKey(t)
+      if (want.length < 3) continue
+      const hit = byLength.find((c) => nameKey(c) === want)
+      if (hit) return hit
+    }
     return ''
   }
 
@@ -1198,7 +1367,7 @@
     takePhoto, captureCamera, retakeCamera, closeCamera, cameraFallback,
     recordVideo, startRecording, stopRecording, retakeRecording, closeRecorder, recorderFallback, pickOnMap, searchMap, closeMap, chipIcon,
     opt, citiesOf, copy, share, toggleIn, comboList, comboCanAdd,
-    reverseGeocode, currentPosition, joinAddressParts, localityOf, findIn,
+    reverseGeocode, currentPosition, joinAddressParts, localityOf, findIn, placeIn, locate, kmBetween,
     fmtNumber, rupees, timeAgo, fmtDate, initials, clone,
     store,
     storeUrl: () => window.INTHES_CONFIG?.storeUrl || '/get-app/go',

@@ -142,6 +142,29 @@ class PaymentController extends ApiController
         );
     }
 
+    /**
+     * POST /payments/orders/{order}/sync — asks Razorpay whether this order
+     * was paid after all (QR paid on a phone, payment window closed). Paid →
+     * it is settled exactly as confirm would; not paid → left as it is.
+     */
+    public function sync(Request $request, PaymentOrder $order): JsonResponse
+    {
+        abort_if($order->user_id !== $request->user()->id, 404);
+
+        try {
+            $order = $this->payments->reconcile($order);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return ApiResponse::data(
+            ['order' => $order->toApi()],
+            $order->status->isOpen() ? null : $order->status->label(),
+        );
+    }
+
     /** GET /payments/orders — this account's payment history, newest first. */
     public function index(Request $request): JsonResponse
     {

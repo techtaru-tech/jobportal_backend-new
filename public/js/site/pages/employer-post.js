@@ -189,6 +189,21 @@ document.addEventListener('alpine:init', () => {
         return
       }
       const { latitude, longitude, accuracy } = pos.coords
+      // A computer without GPS only knows roughly where it is (from the
+      // internet connection — often the ISP's city, 50–100 km off). Filling
+      // the form from that guess is what put offices in the wrong city, so a
+      // rough fix opens the map there instead, to pin the exact spot.
+      if (Number.isFinite(accuracy) && accuracy > 2000) {
+        this.locating = false
+        Inthes.toast('This device can only tell your location roughly — drag the pin to your office', true)
+        const picked = await Inthes.pickOnMap({ lat: latitude, lng: longitude }, [this.f.locality, this.f.city, this.f.state].filter(Boolean).join(', '))
+        if (!picked) return
+        this.locating = true
+        await this._placeAt(picked.lat, picked.lng)
+        this.locAccuracy = null
+        this.locating = false
+        return
+      }
       await this._placeAt(latitude, longitude)
       this.locAccuracy = Number.isFinite(accuracy) ? accuracy : null
       this.locating = false
@@ -220,26 +235,16 @@ document.addEventListener('alpine:init', () => {
       f.latitude = Math.round(latitude * 1e6) / 1e6
       f.longitude = Math.round(longitude * 1e6) / 1e6
 
-      const opts = Alpine.store('opts').data || {}
-      const states = opts.state_cities || {}
       const place = await Inthes.reverseGeocode(latitude, longitude)
-      let state = place ? Inthes.findIn(Object.keys(states), place.state, place.address) : ''
-      let city = state ? Inthes.findIn(states[state] || [], place.city, place.district, place.address) : ''
-      if (!city) {
-        // The option list's own city coordinates, when one is genuinely nearby.
-        let best = null
-        for (const [name, c] of Object.entries(opts.city_coordinates || {})) {
-          const d = Math.hypot(c.lat - latitude, (c.lng - longitude) * Math.cos(latitude * Math.PI / 180)) * 111
-          if (!best || d < best.d) best = { name, d }
-        }
-        const near = best && best.d < 50 ? Object.keys(states).find((st) => states[st].includes(best.name)) : ''
-        if (near && (!state || near === state)) { state = near; city = best.name }
-      }
+      // City / town → its district (a village) → nearest listed city.
+      const { state, city } = await Inthes.locate(place, latitude, longitude)
       if (state) { f.state = state; this.errors.state = '' }
       if (city) { f.city = city; this.errors.city = '' } else if (state && !Inthes.citiesOf(state).includes(f.city)) f.city = ''
       if (place) {
-        const street = Inthes.localityOf(place.address, place.city, place.state)
-        const cleaned = Inthes.localityOf(street, city, state).slice(0, 120).replace(/,\s*$/, '')
+        // Everything but what the City and State fields already say — a
+        // village keeps its own name, mandal and district:
+        // "Chigurumamidi, Chigurumamidi mandal" when the city is Karimnagar.
+        const cleaned = Inthes.localityOf(place.address, city, state || place.state).slice(0, 120).replace(/,\s*$/, '')
         if (cleaned) f.locality = cleaned
         f.pincode = /^\d{6}$/.test(String(place.pincode || '').trim()) ? String(place.pincode).trim() : ''
       }

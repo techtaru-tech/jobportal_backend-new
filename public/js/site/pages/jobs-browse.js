@@ -181,16 +181,9 @@ document.addEventListener('alpine:init', () => {
         const pos = await Inthes.currentPosition()
         const { latitude, longitude } = pos.coords
         const place = await Inthes.reverseGeocode(latitude, longitude)
-        let city = place ? Inthes.findIn(g.options, place.city, place.district, place.address) : ''
-        if (!city) {
-          let best = null
-          for (const [name, c] of Object.entries(Alpine.store('opts').data?.city_coordinates || {})) {
-            if (!g.options.includes(name)) continue
-            const d = Math.hypot(c.lat - latitude, (c.lng - longitude) * Math.cos(latitude * Math.PI / 180)) * 111
-            if (!best || d < best.d) best = { name, d }
-          }
-          if (best && best.d < 150) city = best.name
-        }
+        // Only cities that have jobs (g.options): the place itself, its
+        // district, or the nearest of them.
+        const { city } = await Inthes.locate(place, latitude, longitude, g.options, 150)
         if (!city) Inthes.toast('No jobs listed near you yet — pick a city', true)
         else if (!this.isOn(g, city)) this.toggle(g, city)
       } catch (err) {

@@ -51,7 +51,17 @@ class RazorpayGateway implements PaymentGateway
             abort(503, "Couldn't start the payment. Please try again.");
         }
 
-        $order->forceFill(['gateway_order_id' => $res->json('id')])->save();
+        // Every Razorpay order opened for this payment is remembered, not just
+        // the latest: a QR paid on the phone after a retry opened a new one
+        // must still be found by reconcile (paidPaymentFor).
+        $ids = array_values(array_unique(array_merge(
+            (array) (($order->meta ?? [])['razorpay_order_ids'] ?? []),
+            array_filter([$order->gateway_order_id, $res->json('id')]),
+        )));
+        $order->forceFill([
+            'gateway_order_id' => $res->json('id'),
+            'meta' => array_merge($order->meta ?? [], ['razorpay_order_ids' => array_slice($ids, -10)]),
+        ])->save();
         $user = $order->user()->first();
         $profile = $user?->candidateProfile()->first();
 
@@ -174,6 +184,32 @@ class RazorpayGateway implements PaymentGateway
         }
 
         return (string) $res->json('id');
+    }
+
+    /**
+     * Asks Razorpay whether any checkout opened for [$order] was actually
+     * paid, and returns that payment's id. This is how a payment is found
+     * when the browser never reported it (QR paid on a phone, window closed)
+     * and the webhook did not arrive either.
+     */
+    public function paidPaymentFor(PaymentOrder $order): ?string
+    {
+        $ids = array_values(array_unique(array_filter(array_merge(
+            (array) (($order->meta ?? [])['razorpay_order_ids'] ?? []),
+            [$order->gateway_order_id],
+        ))));
+
+        foreach (array_reverse($ids) as $rzpOrderId) {
+            $items = (array) $this->http()->get(self::API."/orders/{$rzpOrderId}/payments")->throw()->json('items', []);
+            foreach ($items as $p) {
+                if (in_array($p['status'] ?? '', ['captured', 'authorized'], true)
+                    && (int) ($p['amount'] ?? 0) === (int) $order->amount_paise) {
+                    return (string) $p['id'];
+                }
+            }
+        }
+
+        return null;
     }
 
     /** The Razorpay order the webhook names → its PaymentOrder id, from the notes we set. */

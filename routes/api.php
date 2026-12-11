@@ -178,6 +178,7 @@ Route::prefix('v1')->group(function () {
         Route::get('payments/orders', [PaymentController::class, 'index']);
         Route::post('payments/orders', [PaymentController::class, 'store']);
         Route::post('payments/orders/{order}/confirm', [PaymentController::class, 'confirm']);
+        Route::post('payments/orders/{order}/sync', [PaymentController::class, 'sync'])->middleware('throttle:30,1');
 
         /* §11 Push registration — one account, so one set of device tokens -- */
         Route::post('device-tokens', [DeviceTokenController::class, 'store']);

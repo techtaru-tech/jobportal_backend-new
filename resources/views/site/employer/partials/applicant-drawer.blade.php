@@ -81,7 +81,7 @@
               <div x-show="moreOpen" x-cloak class="absolute right-0 top-11 z-10 w-[220px] overflow-hidden rounded-card border-hair border-hairline bg-surface py-xs shadow-raised animate-pop-in sm:left-0 sm:right-auto">
                 <button type="button" class="{{ $menuItem }}" :disabled="!dp.phone" @click="call()"><span x-html="ICONS.phone" class="{{ $menuIcon }}"></span><span x-text="dp.phone ? 'Call ' + dp.phone : 'Call'"></span></button>
                 <button type="button" class="{{ $menuItem }}" :disabled="!dp.email" @click="email()"><span x-html="ICONS.mail" class="{{ $menuIcon }}"></span>Email</button>
-                <button type="button" class="{{ $menuItem }}" @click="resume(true)"><span x-html="ICONS.download" class="{{ $menuIcon }}"></span>Download resume</button>
+                <button type="button" class="{{ $menuItem }}" @click="resume()"><span x-html="ICONS.eye" class="{{ $menuIcon }}"></span>View resume</button>
                 <p class="border-t border-hairline-divider px-lg pb-[2px] pt-sm text-[10.5px] font-semibold uppercase tracking-[0.5px] text-ink-muted">Change status</p>
                 <template x-for="s in APP_STATUSES" :key="s">
                   <button type="button" class="{{ $menuItem }} !py-[8px]" :disabled="statusBusy" @click="s === 'rejected' ? reject() : changeStatus(s)">
@@ -142,10 +142,8 @@
               <p class="truncate text-h5 text-ink" x-text="dp.resume || 'Resume'"></p>
               <p class="text-caption text-ink-secondary" x-text="'Submitted ' + day(detail.applied_at)"></p>
             </div>
-            <button type="button" @click="resume(false)" :disabled="resumeBusy" class="wa-btn-ghost-sm !px-md">@include('admin.partials.icon', ['name' => 'eye', 'class' => 'h-4 w-4']) View</button>
-            <button type="button" @click="resume(true)" :disabled="resumeBusy" aria-label="Download resume" title="Download resume" class="{{ $iconBtn }}">
-              <span x-html="resumeBusy ? ICONS.loader : ICONS.download" :class="resumeBusy && 'animate-spin'" class="[&>svg]:h-5 [&>svg]:w-5"></span>
-            </button>
+            {{-- Employers view the resume only; there is no download button. --}}
+            <button type="button" @click="resume()" :disabled="resumeBusy" class="wa-btn-ghost-sm !px-md">@include('admin.partials.icon', ['name' => 'eye', 'class' => 'h-4 w-4']) View</button>
           </section>
 
           {{-- intro video --}}

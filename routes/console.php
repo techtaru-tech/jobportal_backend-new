@@ -29,6 +29,13 @@ Artisan::command('inspire', function () {
 Schedule::command('postings:expire-overdue')->hourly()->withoutOverlapping();
 
 /*
+| Paid but never confirmed (QR paid on a phone, payment window closed, no
+| webhook): asks Razorpay and settles it, so the plan starts and the job is
+| posted within minutes instead of never.
+*/
+Schedule::command('payments:reconcile')->everyFiveMinutes()->withoutOverlapping();
+
+/*
 | Payment first, business document after: employers still owing the document
 | for a paid posting are reminded on a few days after payment (see the
 | command). Late morning in India, when a reminder is likely to be acted on —

@@ -303,6 +303,32 @@ class PaymentService
     }
 
     /**
+     * Settles [$order] if Razorpay says it was paid, even though the browser
+     * never confirmed it — the safety net for QR payments made on a phone
+     * while the payment window closed. Same capture as confirm, so the
+     * payment is re-checked and nothing is granted twice. An order that is
+     * not paid yet is left open, untouched.
+     */
+    public function reconcile(PaymentOrder $order): PaymentOrder
+    {
+        if (! $order->status->isOpen() || $order->gateway !== 'razorpay' || ! $this->gateway instanceof RazorpayGateway) {
+            return $order;
+        }
+
+        $paymentId = $this->gateway->paidPaymentFor($order);
+        if ($paymentId === null) {
+            return $order;
+        }
+
+        try {
+            return $this->capture($order, ['razorpay_payment_id' => $paymentId]);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            // Still processing at Razorpay: try again next time.
+            return $order->refresh();
+        }
+    }
+
+    /**
      * Marks a job-plan order paid, records the postings it bought, and spends
      * one on the posting it was opened for — which sends that posting for
      * review (or straight live, see [JobPostingFlow::approveIfReady]).

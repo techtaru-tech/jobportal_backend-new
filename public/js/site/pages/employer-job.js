@@ -352,26 +352,21 @@ document.addEventListener('alpine:init', () => {
 
     interviewDate(i) { return /^\d{4}-\d{2}-\d{2}/.test(i?.date || '') ? Emp.day(i.date) : (i?.date || '') },
 
-    /** A resume link minted at the click — the one on the payload expires in minutes. */
-    async resume(download) {
+    /**
+     * Opens the resume to view (employers get no download button). The link
+     * is minted at the click — the one on the payload expires in minutes.
+     */
+    async resume() {
       if (this.resumeBusy || !this.detail) return
       this.moreOpen = false
       // Opened before the await, or the browser treats it as a popup.
-      const win = download ? null : window.open('', '_blank')
+      const win = window.open('', '_blank')
       this.resumeBusy = true
       try {
         const res = await Inthes.api(this.apPath(this.detail, '/resume'))
-        const { url, name } = res.data || {}
-        if (!url) throw new Error(download ? "Couldn't download the resume" : "Couldn't open the resume")
-        if (download) {
-          const a = document.createElement('a')
-          a.href = url
-          a.download = name || 'resume.pdf'
-          a.rel = 'noopener'
-          document.body.appendChild(a)
-          a.click()
-          a.remove()
-        } else if (win) win.location.href = url
+        const { url } = res.data || {}
+        if (!url) throw new Error("Couldn't open the resume")
+        if (win) win.location.href = url
         else window.location.href = url
       } catch (e) {
         if (win) win.close()
