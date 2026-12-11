@@ -123,6 +123,7 @@ class PostJobFlowTest extends TestCase
 
     public function test_the_first_job_post_is_free_and_the_next_needs_the_plan(): void
     {
+        config(['job_plans.auto_approve_verified_paid' => true]); // these test the opt-in automation
         [, $org] = $this->recruiterWithOrg(verified: true, freePosts: 1);
 
         $plans = $this->getJson("{$this->api}/recruiter/job-plans")->json('data');
@@ -345,8 +346,21 @@ class PostJobFlowTest extends TestCase
         ])->assertStatus(422);
     }
 
+    public function test_by_default_a_paid_post_waits_for_the_admin_even_from_a_verified_company(): void
+    {
+        [, $org] = $this->recruiterWithOrg(verified: true);
+        $job = $this->saveDraft($org);
+
+        $this->payFor($job['id']);
+
+        $saved = JobPosting::find((int) substr($job['id'], 2));
+        $this->assertSame(JobPostingStatus::PendingApproval, $saved->posting_status);
+        $this->getJson("{$this->api}/jobs")->assertJsonCount(0, 'data');
+    }
+
     public function test_a_verified_employers_paid_post_goes_live_straight_away(): void
     {
+        config(['job_plans.auto_approve_verified_paid' => true]); // these test the opt-in automation
         [, $org] = $this->recruiterWithOrg(verified: true);
         $job = $this->saveDraft($org);
 
@@ -360,6 +374,7 @@ class PostJobFlowTest extends TestCase
 
     public function test_verifying_the_document_publishes_the_paid_posts_waiting_on_it(): void
     {
+        config(['job_plans.auto_approve_verified_paid' => true]); // these test the opt-in automation
         [, $org] = $this->recruiterWithOrg(withDocument: true);
         $job = $this->saveDraft($org);
         $this->payFor($job['id']);
@@ -482,6 +497,7 @@ class PostJobFlowTest extends TestCase
 
     public function test_candidates_see_the_number_only_when_the_employer_asked_for_calls(): void
     {
+        config(['job_plans.auto_approve_verified_paid' => true]); // these test the opt-in automation
         [, $org] = $this->recruiterWithOrg(verified: true);
         $calls = $this->saveDraft($org);
         $this->payFor($calls['id']);

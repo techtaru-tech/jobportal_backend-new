@@ -39,6 +39,7 @@ class PlanLifecycleTest extends TestCase
 
     public function test_a_paid_ad_expires_when_its_plan_says_counted_from_going_live(): void
     {
+        config(['job_plans.auto_approve_verified_paid' => true]); // these test the opt-in automation
         $this->setPlan('job_live_days', 45);
         $recruiter = $this->actingAsRecruiter();
         $org = Organisation::factory()->for($recruiter, 'recruiter')->verified()->create();

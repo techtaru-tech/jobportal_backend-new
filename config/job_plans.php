@@ -23,9 +23,10 @@ return [
     'document_grace_days' => (int) env('DOCUMENT_GRACE_DAYS', 15),
 
     /*
-    | A paid posting whose employer is already verified goes live without
-    | waiting in the review queue. Off means every posting waits for an admin.
-    | The free job post always goes through review.
+    | Off (the default): every posting, paid or free, waits for an admin to
+    | approve it — the client wants each post checked before it goes live.
+    | JOB_AUTO_APPROVE=true brings back "paid + verified company = live at
+    | once". The free job post always goes through review.
     */
-    'auto_approve_verified_paid' => true,
+    'auto_approve_verified_paid' => (bool) env('JOB_AUTO_APPROVE', false),
 ];

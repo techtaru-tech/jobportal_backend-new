@@ -51,6 +51,7 @@ class CompanyPlansTest extends TestCase
 
     public function test_a_plan_posts_only_its_own_companys_jobs(): void
     {
+        config(['job_plans.auto_approve_verified_paid' => true]); // these test the opt-in automation
         $this->payFor($this->draft($this->alpha));
         $this->assertSame($this->alpha->id, JobCredit::where('tier', 'recruiter_monthly')->first()->organisation_id);
 
@@ -98,6 +99,7 @@ class CompanyPlansTest extends TestCase
 
     public function test_when_one_companys_plan_ends_only_its_jobs_go_inactive(): void
     {
+        config(['job_plans.auto_approve_verified_paid' => true]); // these test the opt-in automation
         $alphaJob = $this->draft($this->alpha);
         $betaJob = $this->draft($this->beta);
         $this->payFor($alphaJob);

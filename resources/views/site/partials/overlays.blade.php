@@ -76,7 +76,24 @@
       <form @submit.prevent="Inthes.searchMap($store.ui.map.q)" class="flex gap-sm px-lg pb-md">
         <div class="relative flex-1">
           <span class="pointer-events-none absolute left-md top-1/2 -translate-y-1/2 text-ink-muted"><span x-html="ICONS.search" class="[&>svg]:h-[18px] [&>svg]:w-[18px]"></span></span>
-          <input type="search" x-model="$store.ui.map.q" placeholder="Search an area, e.g. Suraram, Hyderabad" class="wa-input h-[46px] pl-[44px]">
+          <input type="search" x-model="$store.ui.map.q" @input="Inthes.suggestMap($store.ui.map.q)" autocomplete="off"
+                 @keydown.escape.stop="$store.ui.map.suggestions = []" @click.outside="$store.ui.map.suggestions = []"
+                 placeholder="Search an area, e.g. Suraram, Hyderabad" class="wa-input h-[46px] pl-[44px]">
+          {{-- Suggestions while typing (Inthes.suggestMap); a tap moves the pin there. --}}
+          <ul x-show="$store.ui.map.suggestions.length" x-cloak role="listbox"
+              class="absolute inset-x-0 top-[50px] z-[1000] max-h-[300px] overflow-y-auto rounded-card border-hair border-hairline bg-surface py-xs shadow-raised">
+            <template x-for="(s, i) in $store.ui.map.suggestions" :key="i">
+              <li>
+                <button type="button" @click="Inthes.pickSuggestion(s)" class="flex w-full items-start gap-sm px-md py-sm text-left hover:bg-surface-muted">
+                  <span x-html="ICONS.mapPin" class="mt-[2px] shrink-0 text-ink-muted [&>svg]:h-4 [&>svg]:w-4"></span>
+                  <span class="min-w-0">
+                    <span class="block truncate text-bodysm font-semibold text-ink" x-text="s.title"></span>
+                    <span x-show="s.sub" class="block truncate text-caption text-ink-secondary" x-text="s.sub"></span>
+                  </span>
+                </button>
+              </li>
+            </template>
+          </ul>
         </div>
         <button type="submit" :disabled="$store.ui.map.searching" class="wa-btn-ghost-sm h-[46px]">
           <span x-show="$store.ui.map.searching" x-html="ICONS.loader" class="animate-spin [&>svg]:h-4 [&>svg]:w-4"></span> Search

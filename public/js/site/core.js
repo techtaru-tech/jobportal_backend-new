@@ -1287,6 +1287,7 @@
   async function searchMap(q) {
     const ui = $ui()
     if (!mapInstance || !String(q || '').trim()) return
+    if (ui.map.suggestions.length) { pickSuggestion(ui.map.suggestions[0]); return }
     ui.map.searching = true
     try {
       const res = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=in&q=${encodeURIComponent(q)}`)
@@ -1301,8 +1302,63 @@
     ui.map.searching = false
   }
 
+  /**
+   * Suggestions while typing in the map search (debounced). Photon — the
+   * OpenStreetMap search built for type-ahead — limited to India and ranked
+   * near what the map shows; Nominatim if Photon is down.
+   */
+  let suggestTimer = null
+  let suggestSeq = 0
+  function suggestMap(q) {
+    const ui = $ui()
+    clearTimeout(suggestTimer)
+    const text = String(q || '').trim()
+    if (text.length < 3) { ui.map.suggestions = []; return }
+    suggestTimer = setTimeout(async () => {
+      const seq = ++suggestSeq
+      const c = mapInstance ? mapInstance.getCenter() : null
+      let list = []
+      try {
+        const near = c ? `&lat=${c.lat}&lon=${c.lng}` : ''
+        const res = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&limit=7&lang=en&bbox=68,6,98,37.5${near}`)
+        const feats = res.ok ? (await res.json()).features || [] : []
+        list = feats.filter((f) => (f.properties?.countrycode || 'IN') === 'IN').map((f) => {
+          const p = f.properties || {}
+          const title = p.name || p.street || p.city || p.county || ''
+          const sub = joinAddressParts([p.street && p.name !== p.street ? p.street : '', p.locality, p.district, p.city !== title ? p.city : '', p.county, p.state, p.postcode])
+          return { title, sub, lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] }
+        })
+      } catch (e) { list = [] }
+      if (!list.length) {
+        try {
+          const res = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=in&accept-language=en&q=${encodeURIComponent(text)}`)
+          list = (res.ok ? await res.json() : []).map((h) => {
+            const [title, ...rest] = String(h.display_name || '').split(',')
+            return { title: title.trim(), sub: rest.join(',').replace(/,\s*India$/, '').trim(), lat: Number(h.lat), lng: Number(h.lon) }
+          })
+        } catch (e) { list = [] }
+      }
+      // Drop repeats; ignore an answer overtaken by newer typing.
+      const seen = new Set()
+      list = list.filter((s) => s.title && !seen.has(s.title + '|' + s.sub) && seen.add(s.title + '|' + s.sub))
+      if (seq === suggestSeq && ui.map.open) ui.map.suggestions = list
+    }, 350)
+  }
+
+  /** A suggestion chosen: the pin and the map move there. */
+  function pickSuggestion(s) {
+    const ui = $ui()
+    ui.map.suggestions = []
+    ui.map.q = s.sub ? `${s.title}, ${s.sub}` : s.title
+    if (!mapInstance) return
+    mapInstance.setView([s.lat, s.lng], 16)
+    mapMarker.setLatLng([s.lat, s.lng])
+    ui.map.picked = { lat: s.lat, lng: s.lng }
+  }
+
   function closeMap(use) {
     const ui = $ui()
+    ui.map.suggestions = []
     const value = use && ui.map.picked ? { ...ui.map.picked } : null
     ui.map.open = false
     const r = ui._mapResolve
@@ -1365,7 +1421,7 @@
     },
     toast, confirm, pay, confirmOrder,
     takePhoto, captureCamera, retakeCamera, closeCamera, cameraFallback,
-    recordVideo, startRecording, stopRecording, retakeRecording, closeRecorder, recorderFallback, pickOnMap, searchMap, closeMap, chipIcon,
+    recordVideo, startRecording, stopRecording, retakeRecording, closeRecorder, recorderFallback, pickOnMap, searchMap, suggestMap, pickSuggestion, closeMap, chipIcon,
     opt, citiesOf, copy, share, toggleIn, comboList, comboCanAdd,
     reverseGeocode, currentPosition, joinAddressParts, localityOf, findIn, placeIn, locate, kmBetween,
     fmtNumber, rupees, timeAgo, fmtDate, initials, clone,
@@ -1401,7 +1457,7 @@
       confirm: { open: false, title: '', message: '', ok: 'OK', cancel: 'Cancel', danger: false },
       pay: { open: false, amount: '', methods: [], method: '' },
       camera: { open: false, starting: false, error: '', shot: '', facing: 'user' },
-      map: { open: false, loading: false, error: '', picked: null, searching: false, q: '' },
+      map: { open: false, loading: false, error: '', picked: null, searching: false, q: '', suggestions: [] },
       rec: { open: false, starting: false, error: '', clip: '', recording: false, elapsed: 0, max: 60, facing: 'user' },
       _cameraResolve: null,
       roleSwitch: { open: false, role: 'recruiter', next: '', at: 0 },
