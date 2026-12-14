@@ -65,7 +65,7 @@ class JobController extends ApiController
             $credit = $this->jobPlans->usableCredits($request->user(), $organisation->id)->first();
             if (! $credit instanceof JobCredit) {
                 throw ValidationException::withMessages([
-                    'plan' => [$this->planRequiredMessage($this->companyIfSeveral($request, $organisation->name))],
+                    'plan' => [$this->planRequiredMessage($this->companyIfSeveral($request, $organisation->name), $this->planPrices($request, $organisation->id))],
                 ])->status(422);
             }
         }
@@ -111,10 +111,26 @@ class JobController extends ApiController
         return $request->user()->organisations()->count() > 1 ? $company : null;
     }
 
-    /** Said wherever a posting needs the paid plan. */
-    private function planRequiredMessage(?string $company = null): string
+    /**
+     * The plans on sale with each one's price for where the company is
+     * (see PlanPricing) in `price_paise`, for the messages below.
+     */
+    private function planPrices(Request $request, ?int $organisationId): \Illuminate\Support\Collection
     {
-        $plans = $this->jobPlans->plans();
+        $loc = \App\Services\PlanPricing::forUser($request->user(), \App\Enums\NotificationAudience::Recruiter, $organisationId);
+
+        return $this->jobPlans->plans()->map(function (\App\Models\Plan $plan) use ($loc) {
+            $priced = clone $plan;
+            $priced->price_paise = $plan->priceAt($loc);
+
+            return $priced;
+        });
+    }
+
+    /** Said wherever a posting needs the paid plan. */
+    private function planRequiredMessage(?string $company = null, ?\Illuminate\Support\Collection $plans = null): string
+    {
+        $plans ??= $this->jobPlans->plans();
         if ($plans->isEmpty()) {
             return "You've used your free job post. No plan is on sale right now — please try again later.";
         }
@@ -275,7 +291,7 @@ class JobController extends ApiController
 
         if (! $credit instanceof JobCredit) {
             throw ValidationException::withMessages([
-                'plan' => [$this->planRequiredMessage($this->companyIfSeveral($request, $job->organisationRecord?->name ?? $job->organisation))],
+                'plan' => [$this->planRequiredMessage($this->companyIfSeveral($request, $job->organisationRecord?->name ?? $job->organisation), $this->planPrices($request, $job->organisation_id))],
             ])->status(422);
         }
 

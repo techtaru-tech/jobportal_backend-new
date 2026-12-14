@@ -91,6 +91,10 @@ class ContentSeeder extends Seeder
                 TEXT,
         ]);
 
+        foreach (\App\Support\PolicyPages::all() as $slug => $page) {
+            ContentPage::updateOrCreate(['slug' => $slug], $page);
+        }
+
         ContentPage::updateOrCreate(['slug' => 'about'], [
             'title' => 'About Us',
             'body' => <<<'TEXT'

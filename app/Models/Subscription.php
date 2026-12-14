@@ -51,13 +51,17 @@ class Subscription extends Model
     }
 
     /** @return array<int, array<string, mixed>> */
-    public static function catalogue(NotificationAudience $audience): array
+    public static function catalogue(NotificationAudience $audience, ?array $loc = null): array
     {
-        return PlanSettings::catalogue($audience);
+        return PlanSettings::catalogue($audience, false, $loc);
     }
 
-    /** @return array<string, mixed>|null */
-    public static function planById(NotificationAudience $audience, string $planId): ?array
+    /**
+     * With [$loc] (see PlanPricing), the plan at that place's price.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function planById(NotificationAudience $audience, string $planId, ?array $loc = null): ?array
     {
         // Older ids (the retired ₹999 recruiter plan, the `monthly` tier)
         // read as the first employer plan, so whoever bought them keeps it.
@@ -65,7 +69,7 @@ class Subscription extends Model
 
         // Switched-off plans included: whoever has one keeps it until it
         // runs out. Selling checks `is_active` (PaymentService::requirePlan).
-        foreach (PlanSettings::catalogue($audience, true) as $plan) {
+        foreach (PlanSettings::catalogue($audience, true, $loc) as $plan) {
             if ($plan['id'] === $planId) {
                 return $plan;
             }

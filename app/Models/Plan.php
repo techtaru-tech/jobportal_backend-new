@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\NotificationAudience;
+use App\Services\PlanPricing;
 use App\Services\PlanSettings;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -71,6 +72,12 @@ class Plan extends Model
         return self::query()->where('code', self::ALIASES[$code] ?? $code)->first();
     }
 
+    /** What a buyer in pricing context [$loc] pays — its district's zone % on (see PlanPricing). */
+    public function priceAt(?array $loc): int
+    {
+        return PlanPricing::price($this, $loc);
+    }
+
     public function scopeFor(Builder $query, NotificationAudience $audience): Builder
     {
         return $query->where('audience', $audience->value)->orderBy('sort_order')->orderBy('id');
@@ -125,13 +132,19 @@ class Plan extends Model
     }
 
     /** The plan as the catalogue (`/subscriptions`, the website) shows it. */
-    public function toCatalogue(): array
+    public function toCatalogue(?array $loc = null): array
     {
+        $price = PlanPricing::price($this, $loc);
+
         return [
             'id' => $this->code,
             'name' => $this->name,
-            'price_label' => PlanSettings::rupees($this->price_paise),
-            'price_paise' => $this->price_paise,
+            'price_label' => PlanSettings::rupees($price),
+            'price_paise' => $price,
+            // The plan's own price, and the district `price_paise` is for
+            // when its zone changes it (null otherwise).
+            'base_price_paise' => $this->price_paise,
+            'price_area' => PlanPricing::area($loc),
             'billing_period' => PlanSettings::period($this->days),
             'is_free' => false,
             'is_popular' => $this->is_popular,

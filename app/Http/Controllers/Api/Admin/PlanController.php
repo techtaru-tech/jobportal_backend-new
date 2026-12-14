@@ -188,6 +188,46 @@ class PlanController extends ApiController
         return ApiResponse::data($this->payload(), "{$snapshot['name']} plan deleted.");
     }
 
+    /**
+     * PUT /admin/plans/order — { audience, ids: [...] }: the plans of one side
+     * in the order users should see them (website, app, admin). Every plan of
+     * that side must be listed once.
+     */
+    public function reorder(Request $request): JsonResponse
+    {
+        $v = $request->validate([
+            'audience' => ['required', Rule::in([NotificationAudience::Recruiter->value, NotificationAudience::JobSeeker->value])],
+            'ids' => ['required', 'array', 'min:1'],
+            'ids.*' => ['integer', 'distinct'],
+        ]);
+
+        $audience = NotificationAudience::from($v['audience']);
+        $plans = Plan::query()->for($audience)->get()->keyBy('id');
+        $ids = array_map('intval', $v['ids']);
+
+        if (count($ids) !== $plans->count() || array_diff($ids, $plans->keys()->all()) !== []) {
+            return ApiResponse::error('The plan list changed — reload the page and try again.', 422);
+        }
+
+        $before = $plans->values()->pluck('name')->all();
+        \Illuminate\Support\Facades\DB::transaction(function () use ($ids, $plans) {
+            foreach ($ids as $i => $id) {
+                $plans[$id]->forceFill(['sort_order' => $i + 1])->save();
+            }
+        });
+        $after = array_map(fn ($id) => $plans[$id]->name, $ids);
+
+        $this->auditor->log(
+            action: 'plans.reorder',
+            summary: 'Reordered the '.($audience === NotificationAudience::Recruiter ? 'employer' : 'job seeker').' plans: '.implode(' → ', $after),
+            subjectType: 'Plan',
+            subjectId: $audience->value,
+            changes: ['order' => ['from' => $before, 'to' => $after]],
+        );
+
+        return ApiResponse::data($this->payload(), 'Plan order saved — users see them in this order now.');
+    }
+
     // ── helpers ────────────────────────────────────────────────────────
 
     /** @return array<string, mixed> */
@@ -277,7 +317,10 @@ class PlanController extends ApiController
     private function payload(): array
     {
         $s = PlanSettings::all();
-        $plans = Schema::hasTable('plans') ? Plan::query()->orderBy('sort_order')->orderBy('id')->get() : collect();
+        $plans = Schema::hasTable('plans')
+            ? Plan::query()->orderBy('sort_order')->orderBy('id')
+                ->get()
+            : collect();
 
         return [
             'form' => [

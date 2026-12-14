@@ -38,9 +38,22 @@
               </template>
 
               <ul>
-                <template x-for="plan in pricing.plans[side.key]" :key="plan.id">
+                <template x-for="(plan, i) in pricing.plans[side.key]" :key="plan.id">
                   <li class="flex flex-wrap items-center gap-md border-b border-hairline-divider px-lg py-md last:border-0"
                       :class="!plan.is_active && 'bg-canvas-alt'">
+                    {{-- Position: the order users see these plans in (website and app). --}}
+                    <div class="flex shrink-0 items-center gap-xs">
+                      <span class="inline-flex h-7 w-7 items-center justify-center rounded-full bg-surface-muted text-caption font-semibold text-ink-secondary"
+                            x-text="i + 1" :title="'Shown at position ' + (i + 1)"></span>
+                      <div class="flex flex-col" x-show="can('billing.plans') && pricing.plans[side.key].length > 1">
+                        <button type="button" @click="movePlan(side.key, i, -1)" :disabled="i === 0 || pricing.rowBusy"
+                                aria-label="Move up" title="Move up"
+                                class="inline-flex h-[18px] w-7 items-center justify-center rounded text-ink-muted hover:bg-surface-muted hover:text-ink disabled:opacity-30">&#9650;</button>
+                        <button type="button" @click="movePlan(side.key, i, 1)" :disabled="i === pricing.plans[side.key].length - 1 || pricing.rowBusy"
+                                aria-label="Move down" title="Move down"
+                                class="inline-flex h-[18px] w-7 items-center justify-center rounded text-ink-muted hover:bg-surface-muted hover:text-ink disabled:opacity-30">&#9660;</button>
+                      </div>
+                    </div>
                     <div class="min-w-0 flex-1">
                       <div class="flex flex-wrap items-center gap-xs">
                         <span class="text-bodysm font-semibold text-ink" x-text="plan.name"></span>
@@ -77,6 +90,7 @@
         <p class="-mt-md text-caption text-ink-muted">
           A deactivated plan is no longer sold; whoever bought it keeps it until it ends. A plan anyone has bought cannot be deleted — deactivate it instead.
           Payments already opened keep the price they were opened at.
+          <b>District prices:</b> a plan can cost more or less by district — set it in <a href="#/priceZones" class="font-semibold text-primary underline">District prices</a>.
         </p>
 
         {{-- Free limits and the rest --}}

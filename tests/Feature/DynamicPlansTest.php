@@ -46,6 +46,30 @@ class DynamicPlansTest extends TestCase
         $this->assertSame('Starter', $data['plan']['name']); // the popular one
     }
 
+    public function test_admin_reorders_plans_and_employers_see_the_new_order(): void
+    {
+        $starter = $this->addPlan(['audience' => 'recruiter', 'name' => 'Starter', 'price' => 499, 'days' => 15, 'job_posts' => 3]);
+        $monthly = Plan::where('code', 'recruiter_monthly')->firstOrFail();
+
+        // Starter first.
+        $this->putJson("{$this->api}/admin/plans/order", ['audience' => 'recruiter', 'ids' => [$starter->id, $monthly->id]])
+            ->assertOk()
+            ->assertJsonPath('data.plans.recruiter.0.name', 'Starter');
+
+        // A list missing a plan, or a plan of the other side, is refused.
+        $this->putJson("{$this->api}/admin/plans/order", ['audience' => 'recruiter', 'ids' => [$starter->id]])->assertStatus(422);
+        $seeker = Plan::where('audience', 'jobSeeker')->firstOrFail();
+        $this->putJson("{$this->api}/admin/plans/order", ['audience' => 'recruiter', 'ids' => [$starter->id, $seeker->id]])->assertStatus(422);
+
+        $this->actingAsRecruiter();
+        $tiers = $this->getJson("{$this->api}/recruiter/job-plans")->assertOk()->json('data.tiers');
+        $this->assertSame([$starter->code, 'recruiter_monthly'], array_column($tiers, 'id'));
+
+        // An admin without plan rights cannot reorder.
+        $this->actingAsAdmin('viewer');
+        $this->putJson("{$this->api}/admin/plans/order", ['audience' => 'recruiter', 'ids' => [$monthly->id, $starter->id]])->assertForbidden();
+    }
+
     public function test_buying_a_limited_plan_gives_its_posts_for_its_days(): void
     {
         $this->setPlan('recruiter_free_jobs', 0);

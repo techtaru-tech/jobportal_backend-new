@@ -61,6 +61,7 @@
           @include('admin.pages.organisations')
           @include('admin.pages.subscriptions')
           @include('admin.pages.pricing')
+          @include('admin.pages.price-zones')
           @include('admin.pages.payments')
           @include('admin.pages.option-lists')
           @include('admin.pages.job-filters')

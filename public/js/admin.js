@@ -58,6 +58,8 @@
     { key: 'pricing', section: 'billing', label: 'Plans & pricing', icon: 'creditCard',
       keywords: ['plans', 'pricing', 'price', 'job plans', 'posting price', 'free job post',
                  'free application', '1999', 'monthly', 'pro', 'resume price', 'gst'] },
+    { key: 'priceZones', section: 'billing', label: 'District prices', icon: 'map',
+      keywords: ['district', 'city price', 'zone', 'metro', 'location price', 'state price', 'pincode', 'mismatch'] },
     { key: 'subscriptions', section: 'billing', label: 'Plan subscribers', icon: 'creditCard',
       keywords: ['subscriptions', 'billing', 'subscribers', 'paid', 'free'] },
     { key: 'payments', section: 'billing', label: 'Payments & refunds', icon: 'wallet',
@@ -319,6 +321,10 @@
       // Plans & pricing: every price, free limit and duration (PlanSettings).
       pricing: { form: null, plans: { recruiter: [], jobSeeker: [] }, preview: null, busy: false, saving: false,
                  edit: null, editSaving: false, rowBusy: null },
+      // District prices (PlanPricing): zones, which state / district is in which, and the Location check list.
+      zones: { data: null, busy: false, saving: false, dirty: false, draft: null, q: '', open: {},
+               check: { state: '', district: '', busy: false, result: null },
+               locs: { status: 'attention', q: '', rows: [], meta: null, counts: null, busy: false, fix: null } },
       planSides: [
         { key: 'recruiter', title: 'EMPLOYER PLANS', hint: 'Bought to post jobs after the free job posts.' },
         { key: 'jobSeeker', title: 'JOB SEEKER PLANS', hint: 'Bought to apply after the free applications.' },
@@ -1285,6 +1291,210 @@
           .then((res) => { this._setPricing(res.data); p.edit = null; this.showToast(res.message || 'Saved.') })
           .catch((err) => this.showToast(err.message, true))
           .finally(() => { p.editSaving = false })
+      },
+
+      /**
+       * Moves a plan one place up (-1) or down (+1) on its side and saves the
+       * whole order — the order users see on the website and in the app.
+       */
+      movePlan(sideKey, index, dir) {
+        const p = this.pricing
+        const list = p.plans[sideKey] || []
+        const to = index + dir
+        if (p.rowBusy || to < 0 || to >= list.length) return
+        const ids = list.map((x) => x.id)
+        ;[ids[index], ids[to]] = [ids[to], ids[index]]
+        p.rowBusy = list[index].id
+        this.api('/admin/plans/order', { method: 'PUT', body: { audience: sideKey, ids } })
+          .then((res) => { this._setPricing(res.data); this.showToast(res.message || 'Order saved.') })
+          .catch((err) => this.showToast(err.message, true))
+          .finally(() => { p.rowBusy = null })
+      },
+
+      // ── district prices ─────────────────────────────────────────────
+      loadZones() {
+        const z = this.zones
+        z.busy = true
+        this.api('/admin/price-zones')
+          .then((res) => this._setZones(res.data))
+          .catch((e) => this.showToast(e.message, true))
+          .finally(() => { z.busy = false })
+        this.loadPriceLocations()
+      },
+
+      _setZones(data) {
+        const z = this.zones
+        z.data = data
+        const draft = {
+          zones: data.zones.map((x) => ({ key: String(x.id), name: x.name, percent: x.percent, is_default: !!x.is_default })),
+          state: {}, district: {},
+        }
+        for (const a of data.areas) {
+          if (a.district === '') draft.state[a.state] = String(a.zone_id)
+          else draft.district[a.state + '|' + a.district] = String(a.zone_id)
+        }
+        z.draft = draft
+        z.dirty = false
+      },
+
+      zoneStates() {
+        const z = this.zones
+        if (!z.data) return []
+        const q = (z.q || '').trim().toLowerCase()
+        return Object.keys(z.data.states).filter((s) => !q || s.toLowerCase().includes(q)
+          || z.data.states[s].some((d) => d.toLowerCase().includes(q)))
+      },
+
+      zoneDistricts(state) {
+        const q = (this.zones.q || '').trim().toLowerCase()
+        const all = this.zones.data?.states[state] || []
+        if (!q || state.toLowerCase().includes(q)) return all
+        return all.filter((d) => d.toLowerCase().includes(q))
+      },
+
+      defaultZoneKey() {
+        return (this.zones.draft?.zones.find((x) => x.is_default) || this.zones.draft?.zones[0] || {}).key
+      },
+
+      zoneByKey(key) {
+        return this.zones.draft?.zones.find((x) => x.key === key) || null
+      },
+
+      /** "Metro (+20%)" */
+      zoneText(key) {
+        const zone = this.zoneByKey(key)
+        if (!zone) return ''
+        const p = Number(zone.percent) || 0
+        return (zone.name || 'Zone') + ' (' + (p === 0 ? 'same price' : (p > 0 ? '+' : '−') + Math.abs(p) + '%') + ')'
+      },
+
+      stateZone(state) {
+        return this.zones.draft.state[state] || this.defaultZoneKey()
+      },
+
+      setStateZone(state, key) {
+        const d = this.zones.draft
+        if (key === this.defaultZoneKey()) delete d.state[state]
+        else d.state[state] = key
+        this.zones.dirty = true
+      },
+
+      districtZone(state, district) {
+        return this.zones.draft.district[state + '|' + district] || ''
+      },
+
+      setDistrictZone(state, district, key) {
+        const d = this.zones.draft
+        if (!key) delete d.district[state + '|' + district]
+        else d.district[state + '|' + district] = key
+        this.zones.dirty = true
+      },
+
+      /** How many of [state]'s districts are in a zone of their own. */
+      districtOverrides(state) {
+        const pre = state + '|'
+        return Object.keys(this.zones.draft.district).filter((k) => k.startsWith(pre)).length
+      },
+
+      addZone() {
+        this.zones.draft.zones.push({ key: 'new' + Date.now(), name: '', percent: 0, is_default: false })
+        this.zones.dirty = true
+      },
+
+      removeZone(i) {
+        const d = this.zones.draft
+        const zone = d.zones[i]
+        if (!zone || zone.is_default) return
+        if (!confirm(`Delete the ${zone.name || 'new'} zone?\n\nIts states and districts go back to the default zone.`)) return
+        d.zones.splice(i, 1)
+        for (const k of Object.keys(d.state)) if (d.state[k] === zone.key) delete d.state[k]
+        for (const k of Object.keys(d.district)) if (d.district[k] === zone.key) delete d.district[k]
+        this.zones.dirty = true
+      },
+
+      setDefaultZone(i) {
+        const d = this.zones.draft
+        const key = d.zones[i].key
+        d.zones.forEach((x, j) => { x.is_default = j === i })
+        for (const k of Object.keys(d.state)) if (d.state[k] === key) delete d.state[k]
+        this.zones.dirty = true
+      },
+
+      /** A plan's price with [percent] on it, to the rupee — as the server does it. */
+      zonePrice(paise, percent) {
+        const p = Number(percent) || 0
+        const out = p === 0 ? paise : Math.max(100, Math.round(paise * (100 + p) / 100 / 100) * 100)
+        return '₹' + (out / 100).toLocaleString('en-IN')
+      },
+
+      saveZones() {
+        const z = this.zones
+        if (z.saving || !z.draft) return
+        const areas = []
+        for (const [state, zone] of Object.entries(z.draft.state)) areas.push({ state, district: '', zone })
+        for (const [k, zone] of Object.entries(z.draft.district)) {
+          const [state, district] = k.split('|')
+          areas.push({ state, district, zone })
+        }
+        const zones = z.draft.zones.map((x) => ({ key: x.key, name: x.name, percent: Number(x.percent) || 0, is_default: !!x.is_default }))
+        z.saving = true
+        this.api('/admin/price-zones', { method: 'PUT', body: { zones, areas } })
+          .then((res) => {
+            this._setZones(res.data)
+            this.showToast(res.message || 'Saved.')
+            if (z.check.result) this.checkZonePrice()
+            this.loadPriceLocations()
+          })
+          .catch((e) => this.showToast(e.message, true))
+          .finally(() => { z.saving = false })
+      },
+
+      checkZonePrice() {
+        const c = this.zones.check
+        if (c.busy || !c.state) return
+        const q = new URLSearchParams({ state: c.state })
+        if (c.district) q.set('district', c.district)
+        c.busy = true
+        this.api('/admin/price-zones/check?' + q.toString())
+          .then((res) => { c.result = res.data })
+          .catch((e) => this.showToast(e.message, true))
+          .finally(() => { c.busy = false })
+      },
+
+      loadPriceLocations(page = 1) {
+        const l = this.zones.locs
+        const q = new URLSearchParams({ status: l.status, page: String(page) })
+        if (l.q.trim()) q.set('q', l.q.trim())
+        l.busy = true
+        this.api('/admin/price-locations?' + q.toString())
+          .then((res) => { l.rows = res.data || []; l.meta = res.meta || null; l.counts = res.counts || null })
+          .catch((e) => this.showToast(e.message, true))
+          .finally(() => { l.busy = false })
+      },
+
+      openLocationFix(row) {
+        this.zones.locs.fix = { id: row.id, who: (row.user.name || row.user.phone || 'User'), state: row.state || '', district: row.district || '', saving: false }
+      },
+
+      saveLocationFix(clear = false) {
+        const l = this.zones.locs
+        const f = l.fix
+        if (!clear && (!f || !f.state)) return
+        const id = clear ? clear : f.id
+        const body = clear ? { clear: true } : { state: f.state, district: f.district || null }
+        if (f) f.saving = true
+        this.api('/admin/price-locations/' + id, { method: 'PUT', body })
+          .then((res) => {
+            this.showToast(res.message || 'Saved.')
+            l.fix = null
+            this.loadPriceLocations(l.meta?.page || 1)
+          })
+          .catch((e) => this.showToast(e.message, true))
+          .finally(() => { if (l.fix) l.fix.saving = false })
+      },
+
+      locationStatusText(status) {
+        return { unclear: 'District not found', mismatch: 'Pincode / state mismatch', fixed: 'Set by admin', ok: 'OK' }[status] || status
       },
 
       togglePlanActive(plan) {

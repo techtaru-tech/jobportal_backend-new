@@ -45,6 +45,8 @@
           <li><a href="{{ route('site.page', 'about') }}" class="text-ink-secondary transition-colors hover:text-primary-dark">About us</a></li>
           <li><a href="{{ route('site.page', 'terms') }}" class="text-ink-secondary transition-colors hover:text-primary-dark">Terms of use</a></li>
           <li><a href="{{ route('site.page', 'privacy') }}" class="text-ink-secondary transition-colors hover:text-primary-dark">Privacy policy</a></li>
+          <li><a href="{{ route('site.page', 'refund') }}" class="text-ink-secondary transition-colors hover:text-primary-dark">Refund policy</a></li>
+          <li><a href="{{ route('site.page', 'cancellation') }}" class="text-ink-secondary transition-colors hover:text-primary-dark">Cancellation policy</a></li>
         </ul>
       </div>
     </div>

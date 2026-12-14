@@ -34,7 +34,10 @@ class ContentTest extends TestCase
     public function test_a_page_with_no_row_yet_is_simply_absent_rather_than_an_error(): void
     {
         // No ContentPage rows at all — a fresh database before ContentSeeder
-        // has run. The public endpoint must not 500 on this.
+        // has run. The public endpoint must not 500 on this. (The migration
+        // adds the Refund/Cancellation pages, so clear them first.)
+        ContentPage::query()->delete();
+
         $this->getJson("{$this->api}/content")
             ->assertOk()
             ->assertJsonPath('data.pages', [])

@@ -76,7 +76,8 @@ class JobPlanCatalog
         return $plans->firstWhere('is_popular', true) ?? $plans->first();
     }
 
-    public function tiers(): array
+    /** With [$loc] (see PlanPricing), each plan at that place's price. */
+    public function tiers(?array $loc = null): array
     {
         return $this->plans()
             ->mapWithKeys(fn (Plan $plan) => [$plan->code => [
@@ -87,8 +88,8 @@ class JobPlanCatalog
                 'job_posts' => $plan->job_posts,
                 'unlimited' => $plan->isUnlimited(),
                 'gst_included' => true,
-                'price_paise' => $plan->price_paise,
-                'price_label' => self::rupees($plan->price_paise),
+                'price_paise' => $plan->priceAt($loc),
+                'price_label' => self::rupees($plan->priceAt($loc)),
                 'features' => $plan->featureLines(),
             ]])
             ->all();
@@ -115,25 +116,27 @@ class JobPlanCatalog
     }
 
     /** [price, mrp] for a plan on sale; null for anything else. */
-    public function unitPrice(string $tier, string $reach, int $quantity): ?array
+    public function unitPrice(string $tier, string $reach, int $quantity, ?array $loc = null): ?array
     {
         $plan = $this->planOnSale($tier);
 
-        return $plan === null ? null : [$plan->price_paise, null];
+        return $plan === null ? null : [$plan->priceAt($loc), null];
     }
 
-    public function requireTotal(string $tier, string $reach, int $quantity): int
+    /** What the plan costs at [$loc] — the company's place (see PlanPricing). */
+    public function requireTotal(string $tier, string $reach, int $quantity, ?array $loc = null): int
     {
         $plan = $this->planOnSale($tier);
         if ($plan === null) {
             throw ValidationException::withMessages(['tier' => ['That plan is not available.']])->status(422);
         }
-        if ($plan->price_paise <= 0) {
+        $price = $plan->priceAt($loc);
+        if ($price <= 0) {
             throw ValidationException::withMessages(['tier' => ['That plan has no price set yet.']])->status(422);
         }
 
         // A plan is bought once, whatever quantity an older client sends.
-        return $plan->price_paise;
+        return $price;
     }
 
     public function label(string $tier, string $reach, int $quantity): string
@@ -281,9 +284,11 @@ class JobPlanCatalog
         $free = $credits->firstWhere('tier', self::FREE);
         $plans = $this->plans();
         $headline = $this->headlinePlan();
+        // Prices for where the company is (see PlanPricing).
+        $loc = PlanPricing::forUser($user, NotificationAudience::Recruiter, $organisationId);
 
         return [
-            'tiers' => collect($this->tiers())
+            'tiers' => collect($this->tiers($loc))
                 ->map(fn (array $t, string $id) => ['id' => $id] + $t)
                 ->values()
                 ->all(),
@@ -295,9 +300,9 @@ class JobPlanCatalog
             'max_quantity' => $this->maxQuantity(),
             'prices' => (object) $plans
                 ->mapWithKeys(fn (Plan $plan) => [$plan->code => [self::REACH => ['1' => [
-                    'price_paise' => $plan->price_paise,
+                    'price_paise' => $plan->priceAt($loc),
                     'mrp_paise' => null,
-                    'price_label' => self::rupees($plan->price_paise),
+                    'price_label' => self::rupees($plan->priceAt($loc)),
                     'mrp_label' => null,
                     'discount_percent' => 0,
                 ]]]])
@@ -320,8 +325,10 @@ class JobPlanCatalog
                 ->all(),
 
             // The headline plan, for screens that show one; `plans` has all.
-            'plan' => $headline === null ? null : $this->planSummary($headline),
-            'plans' => $plans->map(fn (Plan $plan) => $this->planSummary($plan))->values()->all(),
+            'plan' => $headline === null ? null : $this->planSummary($headline, $loc),
+            'plans' => $plans->map(fn (Plan $plan) => $this->planSummary($plan, $loc))->values()->all(),
+            // The place these prices are for, as the account's details say.
+            'price_location' => $loc,
             'free_jobs' => PlanSettings::int('recruiter_free_jobs'),
             'free_jobs_left' => $free?->remaining() ?? 0,
             'active_plan' => $running === null ? null : [
@@ -350,13 +357,17 @@ class JobPlanCatalog
         ];
     }
 
-    private function planSummary(Plan $plan): array
+    private function planSummary(Plan $plan, ?array $loc = null): array
     {
+        $price = PlanPricing::price($plan, $loc);
+
         return [
             'id' => $plan->code,
             'name' => $plan->name,
-            'price_paise' => $plan->price_paise,
-            'price_label' => self::rupees($plan->price_paise),
+            'price_paise' => $price,
+            'price_label' => self::rupees($price),
+            'base_price_paise' => $plan->price_paise,
+            'price_area' => PlanPricing::area($loc),
             'days' => $plan->days,
             'job_posts' => $plan->job_posts,
             'unlimited' => $plan->isUnlimited(),

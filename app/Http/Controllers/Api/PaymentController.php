@@ -71,6 +71,16 @@ class PaymentController extends ApiController
             $organisation = $this->planCompany($request, $validated['organisation_id'] ?? null);
         }
 
+        // Charged at the price for where the buyer is — the company for an
+        // employer, the home address for a job seeker (see PlanPricing).
+        if (! ($plan['is_free'] ?? false)) {
+            $plan = $this->payments->requirePlan(
+                $audience,
+                $validated['plan_id'],
+                \App\Services\PlanPricing::forUser($request->user(), $audience, $organisation?->id),
+            );
+        }
+
         $order = $this->payments->openOrder(
             $request->user(),
             $audience,

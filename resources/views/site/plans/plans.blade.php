@@ -87,6 +87,7 @@
                 <span class="text-[34px] font-bold leading-none tracking-tight text-ink" x-text="plan.is_free ? rupees(0) : plan.price_label"></span>
                 <span class="text-bodysm text-ink-secondary" x-text="plan.billing_period || (plan.is_free ? 'forever' : '')"></span>
               </p>
+              <p x-show="plan.price_area" class="mt-xs text-caption font-semibold text-primary" x-text="'📍 Price for ' + plan.price_area"></p>
               <ul class="mt-lg flex-1 space-y-sm border-t border-hairline-divider pt-lg">
                 <template x-for="f in plan.features" :key="f">
                   <li class="flex items-start gap-sm text-bodysm text-ink">

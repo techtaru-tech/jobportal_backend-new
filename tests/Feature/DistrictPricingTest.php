@@ -1,0 +1,182 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\JobPosting;
+use App\Models\Organisation;
+use App\Models\PaymentOrder;
+use App\Models\Plan;
+use App\Models\PriceLocation;
+use App\Models\PriceZone;
+use App\Support\IndiaPlaces;
+use App\Support\PublicId;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * District prices (Admin → District prices): zones of a %, each state and
+ * any district placed in one. Addresses typed by hand still find their
+ * district; unclear, mismatched or changed ones never get a cheaper price.
+ */
+class DistrictPricingTest extends TestCase
+{
+    use RefreshDatabase;
+
+    /** Metro +20%, Normal 0 (default), Small −30%; Telangana small, Hyderabad metro. */
+    private function zones(array $extraAreas = []): void
+    {
+        $this->actingAsAdmin();
+        $z = PriceZone::query()->orderBy('sort_order')->get()->keyBy('name');
+        $this->putJson("{$this->api}/admin/price-zones", [
+            'zones' => [
+                ['key' => (string) $z['Metro']->id, 'name' => 'Metro', 'percent' => 20],
+                ['key' => (string) $z['Normal']->id, 'name' => 'Normal', 'percent' => 0, 'is_default' => true],
+                ['key' => (string) $z['Small city']->id, 'name' => 'Small city', 'percent' => -30],
+            ],
+            'areas' => array_merge([
+                ['state' => 'Telangana', 'district' => '', 'zone' => (string) $z['Small city']->id],
+                ['state' => 'Telangana', 'district' => 'Hyderabad', 'zone' => (string) $z['Metro']->id],
+                ['state' => 'Karnataka', 'district' => 'Bengaluru', 'zone' => (string) $z['Metro']->id],
+            ], $extraAreas),
+        ])->assertOk();
+    }
+
+    private function seekerPrice(): int
+    {
+        return $this->getJson("{$this->api}/subscription")->assertOk()->json('data.plans.jobSeeker.1.price_paise');
+    }
+
+    public function test_finds_the_district_in_what_people_type(): void
+    {
+        $this->assertSame(['Karnataka', 'Bengaluru'], IndiaPlaces::district('Bangalore'));
+        $this->assertSame(['Karnataka', 'Bengaluru Urban'], IndiaPlaces::district('Bengaluru Urban'));
+        $this->assertSame(['Telangana', 'Hanumakonda'], IndiaPlaces::district('hanamkonda'));
+        $this->assertSame(['Telangana', 'Hyderabad'], IndiaPlaces::district('Hydrabad'));            // typo
+        $this->assertSame(['Telangana', 'Jagtial'], IndiaPlaces::district('H.No 4-12, near bus stand, Jagtial, Telangana 505327'));
+        $this->assertNull(IndiaPlaces::district('Near the temple'));
+        $this->assertSame('Telangana', IndiaPlaces::stateOfPincode('505327'));
+        $this->assertSame('Delhi', IndiaPlaces::stateOfPincode('110001'));
+        $this->assertNull(IndiaPlaces::stateOfPincode('12'));
+    }
+
+    public function test_job_seeker_pays_their_districts_zone_price(): void
+    {
+        $this->zones();
+        $pro = Plan::where('code', 'seeker_pro')->firstOrFail()->price_paise;   // ₹99
+
+        $seeker = $this->actingAsCandidate(['home_state' => 'Telangana', 'home_city' => 'Hyderabad', 'home_pincode' => '500001']);
+        $plan = $this->getJson("{$this->api}/subscription")->json('data.plans.jobSeeker.1');
+        $this->assertSame((int) round($pro * 1.2 / 100) * 100, $plan['price_paise']);
+        $this->assertSame('Hyderabad', $plan['price_area']);
+
+        $order = $this->postJson("{$this->api}/payments/orders", ['audience' => 'jobSeeker', 'plan_id' => 'seeker_pro', 'method' => 'upi'])
+            ->assertOk()->json('data.order');
+        $this->assertSame($plan['price_paise'], $order['amount_paise']);
+        $this->assertSame('Hyderabad', PaymentOrder::query()->latest('id')->first()->meta['price_area']);
+
+        // A new seeker in a Telangana village district: the state's small-city price.
+        $this->actingAsCandidate(['home_state' => 'Telangana', 'home_city' => 'Jagtial', 'home_pincode' => '505327']);
+        $this->assertSame((int) round($pro * 0.7 / 100) * 100, $this->seekerPrice());
+
+        // Elsewhere (Pune, not placed): the default zone, the plan price.
+        $this->actingAsCandidate(['home_state' => 'Maharashtra', 'home_city' => 'Pune', 'home_pincode' => '411001']);
+        $this->assertSame($pro, $this->seekerPrice());
+    }
+
+    public function test_unclear_or_mismatched_addresses_never_get_a_cheaper_price(): void
+    {
+        $this->zones();
+        $pro = Plan::where('code', 'seeker_pro')->firstOrFail()->price_paise;
+
+        // No address at all: the plan price, and listed for a look.
+        $seeker = $this->actingAsCandidate(['home_state' => null, 'home_city' => null, 'home_pincode' => null, 'address' => null]);
+        $this->assertSame($pro, $this->seekerPrice());
+        $this->assertSame('unclear', PriceLocation::where('user_id', $seeker->id)->value('status'));
+
+        // A cheap Telangana district but a Bengaluru (Karnataka) pincode: the higher of the two.
+        $this->actingAsCandidate(['home_state' => 'Telangana', 'home_city' => 'Jagtial', 'home_pincode' => '560001']);
+        $this->assertSame($pro, $this->seekerPrice());   // Karnataka state = Normal, not −30%
+        $this->assertSame('mismatch', PriceLocation::query()->latest('id')->value('status'));
+    }
+
+    public function test_moving_to_a_cheaper_district_keeps_the_higher_price_for_90_days(): void
+    {
+        $this->zones();
+        $pro = Plan::where('code', 'seeker_pro')->firstOrFail()->price_paise;
+        $metro = (int) round($pro * 1.2 / 100) * 100;
+
+        $seeker = $this->actingAsCandidate(['home_state' => 'Telangana', 'home_city' => 'Hyderabad', 'home_pincode' => '500001']);
+        $this->assertSame($metro, $this->seekerPrice());
+
+        $seeker->candidateProfile->update(['home_city' => 'Jagtial', 'home_pincode' => '505327']);
+        $this->assertSame($metro, $this->seekerPrice());           // still the metro price
+
+        $this->travel(91)->days();
+        $this->assertSame((int) round($pro * 0.7 / 100) * 100, $this->seekerPrice());
+    }
+
+    public function test_employer_is_priced_by_the_company_address_and_an_admin_can_fix_it(): void
+    {
+        $this->zones();
+        $this->setPlan('recruiter_free_jobs', 0);
+        $monthly = Plan::where('code', 'recruiter_monthly')->firstOrFail()->price_paise;
+
+        $recruiter = $this->actingAsRecruiter();
+        // Typed by hand: no clean city, the district is in the address.
+        $org = Organisation::factory()->for($recruiter, 'recruiter')->verified()
+            ->create(['city' => 'Banjara Hills', 'address' => 'Road No. 12, Banjara Hills, Hyderabad', 'pincode' => '500034']);
+        $job = JobPosting::factory()->forRecruiter($recruiter)->create(['organisation_id' => $org->id, 'posting_status' => 'draft']);
+        $jobId = PublicId::encode('j', $job->id);
+
+        $data = $this->getJson("{$this->api}/recruiter/job-plans?job_id={$jobId}")->assertOk()->json('data');
+        $metro = (int) round($monthly * 1.2 / 100) * 100;
+        $this->assertSame($metro, $data['plans'][0]['price_paise']);
+        $this->assertSame($metro, $data['prices']['recruiter_monthly']['district']['1']['price_paise']);
+        $this->assertSame('Hyderabad', $data['price_location']['district']);
+
+        $order = $this->postJson("{$this->api}/recruiter/jobs/{$jobId}/orders", [
+            'tier' => 'recruiter_monthly', 'reach' => 'district', 'quantity' => 1, 'method' => 'upi',
+        ])->assertOk()->json('data.order');
+        $this->assertSame($metro, $order['amount_paise']);
+
+        // The admin sets the district by hand: it wins.
+        $row = PriceLocation::where('user_id', $recruiter->id)->where('organisation_id', $org->id)->firstOrFail();
+        $this->actingAsAdmin();
+        $this->getJson("{$this->api}/admin/price-locations?status=all")->assertOk()->assertJsonPath('data.0.district', 'Hyderabad');
+        $this->putJson("{$this->api}/admin/price-locations/{$row->id}", ['state' => 'Telangana', 'district' => 'Jagtial'])->assertOk();
+
+        $this->forgetResolvedUser();
+        \Laravel\Sanctum\Sanctum::actingAs($recruiter->fresh());
+        $this->assertSame((int) round($monthly * 0.7 / 100) * 100,
+            $this->getJson("{$this->api}/recruiter/job-plans?job_id={$jobId}")->json('data.plans.0.price_paise'));
+    }
+
+    public function test_admin_zone_rules_and_price_check(): void
+    {
+        $this->zones();
+        $monthly = Plan::where('code', 'recruiter_monthly')->firstOrFail()->price_paise;
+
+        $this->getJson("{$this->api}/admin/price-zones/check?state=Telangana&district=Hyderabad")
+            ->assertOk()
+            ->assertJsonPath('data.place.zone', 'Metro')
+            ->assertJsonPath('data.plans.recruiter.0.price_label', \App\Services\PlanSettings::rupees((int) round($monthly * 1.2 / 100) * 100));
+
+        $z = PriceZone::query()->get()->keyBy('name');
+        // Two defaults, an unknown district, a % out of range: refused.
+        $this->putJson("{$this->api}/admin/price-zones", ['zones' => [
+            ['key' => (string) $z['Metro']->id, 'name' => 'Metro', 'percent' => 0, 'is_default' => true],
+            ['key' => (string) $z['Normal']->id, 'name' => 'Normal', 'percent' => 0, 'is_default' => true],
+        ], 'areas' => []])->assertStatus(422);
+        $this->putJson("{$this->api}/admin/price-zones", ['zones' => [
+            ['key' => 'x', 'name' => 'Normal', 'percent' => 0, 'is_default' => true],
+        ], 'areas' => [['state' => 'Telangana', 'district' => 'Atlantis', 'zone' => 'x']]])->assertStatus(422);
+        $this->putJson("{$this->api}/admin/price-zones", ['zones' => [
+            ['key' => 'x', 'name' => 'Normal', 'percent' => -95, 'is_default' => true],
+        ], 'areas' => []])->assertStatus(422);
+
+        // Read-only admins see it but cannot change it.
+        $this->actingAsAdmin('viewer');
+        $this->getJson("{$this->api}/admin/price-zones")->assertOk();
+        $this->putJson("{$this->api}/admin/price-zones", ['zones' => [], 'areas' => []])->assertForbidden();
+    }
+}

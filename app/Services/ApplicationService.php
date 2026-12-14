@@ -45,9 +45,11 @@ class ApplicationService
     }
 
     /** Said wherever an application needs the paid plan. */
-    public function planRequiredMessage(): string
+    public function planRequiredMessage(?User $candidate = null): string
     {
-        $paid = collect(PlanSettings::seekerPlans())->firstWhere('is_free', false);
+        // At the price for where the candidate lives (see PlanPricing).
+        $loc = $candidate === null ? null : \App\Services\PlanPricing::forSeeker($candidate);
+        $paid = collect(PlanSettings::seekerPlans($loc))->firstWhere('is_free', false);
         $free = PlanSettings::int('seeker_free_applications');
         $used = $free === 1 ? "You've used your free job application." : ($free === 0 ? '' : "You've used your {$free} free job applications.");
 
@@ -122,7 +124,7 @@ class ApplicationService
 
         if ($this->applicationsLeft($candidate) === 0) {
             throw ValidationException::withMessages([
-                'plan' => [$this->planRequiredMessage()],
+                'plan' => [$this->planRequiredMessage($candidate)],
             ])->status(422);
         }
 

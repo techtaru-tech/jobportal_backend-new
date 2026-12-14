@@ -106,12 +106,14 @@ class PlanSettings
      * With [$withInactive], switched-off plans too — for reading what an
      * account already has, never for selling.
      */
-    public static function catalogue(NotificationAudience $audience, bool $withInactive = false): array
+    public static function catalogue(NotificationAudience $audience, bool $withInactive = false, ?array $loc = null): array
     {
+        // With [$loc] (see PlanPricing), each plan at that place's price.
         $paid = (Schema::hasTable('plans')
-            ? Plan::query()->for($audience)->when(! $withInactive, fn ($q) => $q->where('is_active', true))->get()
+            ? Plan::query()->for($audience)->when(! $withInactive, fn ($q) => $q->where('is_active', true))
+                ->get()
             : collect())
-            ->map(fn (Plan $plan) => $plan->toCatalogue())
+            ->map(fn (Plan $plan) => $plan->toCatalogue($loc))
             ->all();
 
         return array_merge([self::freePlan($audience)], $paid);
@@ -128,9 +130,9 @@ class PlanSettings
         return self::catalogue(NotificationAudience::Recruiter);
     }
 
-    public static function seekerPlans(): array
+    public static function seekerPlans(?array $loc = null): array
     {
-        return self::catalogue(NotificationAudience::JobSeeker);
+        return self::catalogue(NotificationAudience::JobSeeker, false, $loc);
     }
 
     /** Each side's free plan — the free limits set in the panel. */

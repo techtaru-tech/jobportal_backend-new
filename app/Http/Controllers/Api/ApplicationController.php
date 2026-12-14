@@ -48,7 +48,7 @@ class ApplicationController extends ApiController
         return ApiResponse::data([
             'plan_required' => $left === 0,
             'free_applications_left' => $left,
-            'plan_message' => $left === 0 ? $this->applications->planRequiredMessage() : null,
+            'plan_message' => $left === 0 ? $this->applications->planRequiredMessage($user) : null,
             'job_id' => PublicId::encode('j', $job->id),
             'required_fields' => $this->applications->requiredFields($job),
             'missing_fields' => $missing,

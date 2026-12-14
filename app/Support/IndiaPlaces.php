@@ -1,0 +1,217 @@
+<?php
+
+namespace App\Support;
+
+/**
+ * India's states and districts (config/india_locations.php — the same list
+ * the profile and job forms pick from), and finding one in what a person
+ * typed: "Bangalore", "bengaluru urban", "Hanamkonda", "Near bus stand,
+ * Jagtial, Telangana 505327".
+ */
+class IndiaPlaces
+{
+    /** Old and short names for the same place. */
+    private const ALIASES = [
+        'bangalore' => 'bengaluru', 'bombay' => 'mumbai', 'calcutta' => 'kolkata', 'madras' => 'chennai',
+        'gurgaon' => 'gurugram', 'poona' => 'pune', 'mysore' => 'mysuru', 'trivandrum' => 'thiruvananthapuram',
+        'cochin' => 'kochi', 'ernakulam' => 'ernakulam', 'baroda' => 'vadodara', 'allahabad' => 'prayagraj',
+        'vizag' => 'visakhapatnam', 'hanamkonda' => 'hanumakonda', 'orissa' => 'odisha', 'pondicherry' => 'puducherry',
+        'uttaranchal' => 'uttarakhand', 'nct of delhi' => 'delhi', 'belgaum' => 'belagavi', 'bellary' => 'ballari',
+        'gulbarga' => 'kalaburagi', 'shimoga' => 'shivamogga', 'tumkur' => 'tumakuru', 'mangalore' => 'mangaluru',
+        'hubli' => 'hubballi', 'bijapur' => 'vijayapura', 'cuttack' => 'cuttack',
+        'kanpur' => 'kanpur nagar', 'thane' => 'thane',
+    ];
+
+    /**
+     * The state of a pincode, from its first digits (India Post circles).
+     * Only where the digits name one state; null otherwise.
+     */
+    private const PIN_STATES = [
+        // three digits first: they override the two-digit ranges below
+        '194' => 'Ladakh', '403' => 'Goa', '737' => 'Sikkim', '744' => 'Andaman and Nicobar Islands',
+        '246' => 'Uttarakhand', '248' => 'Uttarakhand', '249' => 'Uttarakhand', '263' => 'Uttarakhand',
+        '790' => 'Arunachal Pradesh', '791' => 'Arunachal Pradesh', '792' => 'Arunachal Pradesh',
+        '793' => 'Meghalaya', '794' => 'Meghalaya', '795' => 'Manipur', '796' => 'Mizoram',
+        '797' => 'Nagaland', '798' => 'Nagaland', '799' => 'Tripura',
+        '814' => 'Jharkhand', '815' => 'Jharkhand', '816' => 'Jharkhand', '822' => 'Jharkhand',
+        '825' => 'Jharkhand', '826' => 'Jharkhand', '827' => 'Jharkhand', '828' => 'Jharkhand', '829' => 'Jharkhand',
+        '831' => 'Jharkhand', '832' => 'Jharkhand', '833' => 'Jharkhand', '834' => 'Jharkhand', '835' => 'Jharkhand',
+        // ranges shared with another state: no answer
+        '160' => null, '244' => null, '247' => null, '262' => null, '605' => null, '396' => null, '682' => null,
+        // two digits
+        '11' => 'Delhi', '12' => 'Haryana', '13' => 'Haryana', '14' => 'Punjab', '15' => 'Punjab',
+        '17' => 'Himachal Pradesh', '18' => 'Jammu and Kashmir', '19' => 'Jammu and Kashmir',
+        '20' => 'Uttar Pradesh', '21' => 'Uttar Pradesh', '22' => 'Uttar Pradesh', '23' => 'Uttar Pradesh',
+        '24' => 'Uttar Pradesh', '25' => 'Uttar Pradesh', '26' => 'Uttar Pradesh', '27' => 'Uttar Pradesh', '28' => 'Uttar Pradesh',
+        '30' => 'Rajasthan', '31' => 'Rajasthan', '32' => 'Rajasthan', '33' => 'Rajasthan', '34' => 'Rajasthan',
+        '36' => 'Gujarat', '37' => 'Gujarat', '38' => 'Gujarat', '39' => 'Gujarat',
+        '40' => 'Maharashtra', '41' => 'Maharashtra', '42' => 'Maharashtra', '43' => 'Maharashtra', '44' => 'Maharashtra',
+        '45' => 'Madhya Pradesh', '46' => 'Madhya Pradesh', '47' => 'Madhya Pradesh', '48' => 'Madhya Pradesh',
+        '49' => 'Chhattisgarh', '50' => 'Telangana', '51' => 'Andhra Pradesh', '52' => 'Andhra Pradesh', '53' => 'Andhra Pradesh',
+        '56' => 'Karnataka', '57' => 'Karnataka', '58' => 'Karnataka', '59' => 'Karnataka',
+        '60' => 'Tamil Nadu', '61' => 'Tamil Nadu', '62' => 'Tamil Nadu', '63' => 'Tamil Nadu', '64' => 'Tamil Nadu',
+        '67' => 'Kerala', '68' => 'Kerala', '69' => 'Kerala',
+        '70' => 'West Bengal', '71' => 'West Bengal', '72' => 'West Bengal', '73' => 'West Bengal', '74' => 'West Bengal',
+        '75' => 'Odisha', '76' => 'Odisha', '77' => 'Odisha', '78' => 'Assam',
+        '80' => 'Bihar', '81' => 'Bihar', '82' => 'Bihar', '83' => 'Bihar', '84' => 'Bihar', '85' => 'Bihar',
+    ];
+
+    /** @return array<string, array<int, string>> state => its districts */
+    public static function all(): array
+    {
+        return config('options.state_cities', []);
+    }
+
+    public static function isState(?string $state): bool
+    {
+        return $state !== null && isset(self::all()[$state]);
+    }
+
+    /** The state as the list spells it ("telangana" → "Telangana"), or null. */
+    public static function state(?string $text): ?string
+    {
+        $key = self::key($text);
+        if ($key === '') {
+            return null;
+        }
+        foreach (array_keys(self::all()) as $state) {
+            if (self::key($state) === $key) {
+                return $state;
+            }
+        }
+
+        return null;
+    }
+
+    public static function stateOfPincode(?string $pincode): ?string
+    {
+        $pin = preg_replace('/\D/', '', (string) $pincode);
+        if (strlen($pin) !== 6 || $pin[0] === '0') {
+            return null;
+        }
+        $three = substr($pin, 0, 3);
+        if (array_key_exists($three, self::PIN_STATES)) {
+            return self::PIN_STATES[$three];
+        }
+
+        return self::PIN_STATES[substr($pin, 0, 2)] ?? null;
+    }
+
+    /**
+     * The district [$text] names, as [state, district] from the list —
+     * in [$state] when given. Tries, in order: the exact name, the name
+     * loosely ("Bangalore" → Bengaluru), a district named inside a longer
+     * address, then a near spelling (one or two letters off). Null when
+     * nothing matches or two states' districts match equally.
+     *
+     * @return array{0: string, 1: string}|null
+     */
+    public static function district(?string $text, ?string $state = null): ?array
+    {
+        $text = trim((string) $text);
+        if ($text === '') {
+            return null;
+        }
+        $places = self::all();
+        if ($state !== null) {
+            $places = isset($places[$state]) ? [$state => $places[$state]] : [];
+        }
+
+        // 1. exactly as listed
+        $lower = mb_strtolower($text);
+        $hits = [];
+        foreach ($places as $s => $districts) {
+            foreach ($districts as $d) {
+                if (mb_strtolower($d) === $lower) {
+                    $hits[] = [$s, $d];
+                }
+            }
+        }
+        if (count($hits) === 1) {
+            return $hits[0];
+        }
+
+        // 2. loosely: "Bengaluru Urban district" = "Bangalore" = Bengaluru
+        $key = self::key($text);
+        if ($key !== '') {
+            $hits = [];
+            foreach ($places as $s => $districts) {
+                $best = null;
+                foreach ($districts as $d) {
+                    if (self::key($d) === $key && ($best === null || mb_strlen($d) < mb_strlen($best))) {
+                        $best = $d;
+                    }
+                }
+                if ($best !== null) {
+                    $hits[] = [$s, $best];
+                }
+            }
+            if (count($hits) === 1) {
+                return $hits[0];
+            }
+            if (count($hits) > 1) {
+                return null;
+            }
+        }
+
+        // 3. a district named inside an address ("…, Jagtial, Telangana")
+        $words = ' '.self::plain($text).' ';
+        $hits = [];
+        foreach ($places as $s => $districts) {
+            foreach ($districts as $d) {
+                $name = self::plain($d);
+                if (mb_strlen($name) >= 4 && str_contains($words, ' '.$name.' ')) {
+                    $hits[] = [$s, $d, mb_strlen($name)];
+                }
+            }
+        }
+        if ($hits !== []) {
+            usort($hits, fn ($a, $b) => $b[2] <=> $a[2]);
+            $longest = array_values(array_filter($hits, fn ($h) => $h[2] === $hits[0][2]));
+            $states = array_unique(array_column($longest, 0));
+
+            return count($states) === 1 ? [$longest[0][0], $longest[0][1]] : null;
+        }
+
+        // 4. a near spelling ("Hydrabad"), only for a short name typed alone
+        if ($key !== '' && mb_strlen($key) >= 5 && substr_count($key, ' ') <= 2) {
+            $hits = [];
+            foreach ($places as $s => $districts) {
+                foreach ($districts as $d) {
+                    $dist = levenshtein($key, self::key($d));
+                    if ($dist <= (mb_strlen($key) >= 8 ? 2 : 1)) {
+                        $hits[] = [$s, $d, $dist];
+                    }
+                }
+            }
+            if ($hits !== []) {
+                usort($hits, fn ($a, $b) => $a[2] <=> $b[2]);
+                $closest = array_values(array_filter($hits, fn ($h) => $h[2] === $hits[0][2]));
+                if (count(array_unique(array_column($closest, 0))) !== 1) {
+                    return null;
+                }
+                usort($closest, fn ($x, $y) => mb_strlen($x[1]) <=> mb_strlen($y[1]));
+
+                return [$closest[0][0], $closest[0][1]];
+            }
+        }
+
+        return null;
+    }
+
+    /** Lowercase letters and single spaces. */
+    private static function plain(string $text): string
+    {
+        return trim(preg_replace('/\s+/', ' ', preg_replace('/[^a-z ]+/', ' ', mb_strtolower($text))));
+    }
+
+    /** The loose form names are compared in: no "district", "urban", aliases applied. */
+    private static function key(?string $text): string
+    {
+        $name = self::plain((string) $text);
+        $name = preg_replace('/\b(district|dist|city|urban|rural|mandal|tehsil|taluka?|metropolitan|region)\b/', ' ', $name);
+        $name = trim(preg_replace('/\s+/', ' ', $name));
+
+        return self::ALIASES[$name] ?? $name;
+    }
+}

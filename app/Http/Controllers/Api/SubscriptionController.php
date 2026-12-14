@@ -31,7 +31,11 @@ class SubscriptionController extends ApiController
         $payload = ['plans' => [], 'active' => []];
 
         foreach (NotificationAudience::cases() as $audience) {
-            $payload['plans'][$audience->value] = Subscription::catalogue($audience);
+            // Each plan at the price for where this account is (see PlanPricing).
+            $payload['plans'][$audience->value] = Subscription::catalogue(
+                $audience,
+                \App\Services\PlanPricing::forUser($user, $audience),
+            );
             $payload['active'][$audience->value] = $this->activePayload($request, $audience);
         }
 

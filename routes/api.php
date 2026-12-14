@@ -296,14 +296,20 @@ Route::prefix('v1')->group(function () {
                 Route::get('subscriptions/plans', [Admin\SubscriptionController::class, 'plans']);
                 // Post a Job ▸ Choose plan — the price grid.
                 Route::get('plans', [Admin\PlanController::class, 'index']);
+                Route::get('price-zones', [Admin\PriceZoneController::class, 'index']);
+                Route::get('price-zones/check', [Admin\PriceZoneController::class, 'check']);
+                Route::get('price-locations', [Admin\PriceZoneController::class, 'locations']);
                 Route::get('payments', [Admin\PaymentController::class, 'index']);
                 Route::get('payments/settings', [Admin\PaymentController::class, 'settings']);
             });
             Route::middleware('admin:billing.plans')->group(function () {
                 Route::put('plans', [Admin\PlanController::class, 'update']);
                 Route::post('plans/items', [Admin\PlanController::class, 'store']);
+                Route::put('plans/order', [Admin\PlanController::class, 'reorder']);
                 Route::patch('plans/items/{plan}', [Admin\PlanController::class, 'updatePlan'])->whereNumber('plan');
                 Route::delete('plans/items/{plan}', [Admin\PlanController::class, 'destroy'])->whereNumber('plan');
+                Route::put('price-zones', [Admin\PriceZoneController::class, 'update']);
+                Route::put('price-locations/{location}', [Admin\PriceZoneController::class, 'fixLocation'])->whereNumber('location');
             });
             Route::middleware('admin:billing.refund')->group(function () {
                 Route::post('payments/settings/test', [Admin\PaymentController::class, 'testConnection']);

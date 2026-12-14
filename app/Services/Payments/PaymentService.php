@@ -72,7 +72,10 @@ class PaymentService
             ])->status(422);
         }
 
-        $amount = $this->jobPlans->requireTotal($tier, $reach, $quantity);
+        // At the price for where the job's company is (see PlanPricing).
+        $loc = \App\Services\PlanPricing::forUser($user, NotificationAudience::Recruiter, $job->organisation_id);
+        $amount = $this->jobPlans->requireTotal($tier, $reach, $quantity, $loc);
+        $area = \App\Services\PlanPricing::area($loc);
 
 
         $attributes = [
@@ -87,6 +90,7 @@ class PaymentService
                 // Plans are per company: this one is for the job's company.
                 'organisation_id' => $job->organisation_id,
                 'organisation' => $job->organisationRecord?->name ?? $job->organisation,
+                'price_area' => $area,
             ],
             'amount_paise' => $amount,
             'method' => $method,
@@ -429,7 +433,7 @@ class PaymentService
         ])])->save();
     }
 
-    public function requirePlan(NotificationAudience $audience, string $planId): array
+    public function requirePlan(NotificationAudience $audience, string $planId, ?array $loc = null): array
     {
         // One-offs share the plan_id field and the whole order flow, so they
         // have to resolve here too — otherwise buying one is a 422 saying the
@@ -440,7 +444,7 @@ class PaymentService
             return $oneOff;
         }
 
-        $plan = Subscription::planById($audience, $planId);
+        $plan = Subscription::planById($audience, $planId, $loc);
 
         if ($plan === null) {
             throw ValidationException::withMessages([

@@ -66,6 +66,8 @@ class PaymentOrder extends Model
         return array_filter([
             'plan_name' => $plan['name'] ?? null,
             'plan_days' => isset($plan['days']) ? (int) $plan['days'] : null,
+            // Sold at a location price: the place it was for (PlanPricing).
+            'price_area' => $plan['price_area'] ?? null,
         ], fn ($v) => $v !== null && $v !== '');
     }
 

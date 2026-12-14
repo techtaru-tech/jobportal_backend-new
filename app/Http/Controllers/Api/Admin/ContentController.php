@@ -20,7 +20,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  *  - **Pages** (`content_pages`): Terms, Privacy Policy, About Us, Contact
  *    Us. Fixed set, by design — the app has one named screen per page, so
  *    "add a new page" would need an app release regardless of what this API
- *    allowed. [SLUGS] is the single source of truth for which four exist.
+ *    allowed. [SLUGS] is the single source of truth for which pages exist.
  *  - **FAQs** (`faqs`): an open-ended list for the Help & Support screen —
  *    add, edit, retire, and reorder freely, the same shape as option-list
  *    items.
@@ -33,7 +33,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 class ContentController extends ApiController
 {
     /** The only pages the app knows how to render — see the class docblock. */
-    public const SLUGS = ['terms', 'privacy', 'about', 'contact'];
+    public const SLUGS = ['terms', 'privacy', 'refund', 'cancellation', 'about', 'contact'];
 
     public function __construct(private readonly AdminAuditor $auditor) {}
 

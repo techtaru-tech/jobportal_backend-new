@@ -77,6 +77,7 @@
                 <div class="text-right">
                   <span class="text-[30px] font-bold leading-none text-ink" x-text="rupees(p.price_paise)"></span>
                   <span class="block text-caption text-ink-secondary" x-text="'for ' + p.days + ' days · incl. GST'"></span>
+                  <span x-show="p.price_area" class="block text-caption font-semibold text-primary" x-text="'📍 Price for ' + p.price_area"></span>
                 </div>
               </div>
               <ul class="mt-md grid gap-[6px] border-t border-hairline-divider pt-md sm:grid-cols-2" x-show="p.features && p.features.length">

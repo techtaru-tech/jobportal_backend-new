@@ -73,6 +73,7 @@
                 <p class="text-right">
                   <span class="text-[26px] font-bold leading-none text-ink" x-text="$store.qa.plan.price_label"></span>
                   <span class="block text-caption text-ink-secondary" x-text="($store.qa.plan.billing_period || '') + ' · incl. GST'"></span>
+                  <span x-show="$store.qa.plan.price_area" class="block text-caption font-semibold text-primary" x-text="'📍 Price for ' + $store.qa.plan.price_area"></span>
                 </p>
               </div>
               <ul class="mt-md space-y-[5px] border-t border-hairline-divider pt-md">

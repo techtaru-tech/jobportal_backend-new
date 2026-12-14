@@ -152,10 +152,10 @@ class SiteController extends Controller
         ]);
     }
 
-    /** Terms, Privacy, About, Contact — the four the app also renders. */
+    /** Terms, Privacy, Refund, Cancellation, About, Contact. */
     public function page(string $slug): View
     {
-        if (! in_array($slug, ['terms', 'privacy', 'about', 'contact'], true)) {
+        if (! in_array($slug, \App\Http\Controllers\Api\Admin\ContentController::SLUGS, true)) {
             throw new NotFoundHttpException('That page does not exist.');
         }
 
