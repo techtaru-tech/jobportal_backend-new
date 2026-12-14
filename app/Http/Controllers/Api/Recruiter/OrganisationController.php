@@ -159,7 +159,24 @@ class OrganisationController extends ApiController
             'industry' => ['nullable', 'string', 'max:40'],
             'size' => ['nullable', Rule::in(OrganisationSize::values())],
             'address' => ['nullable', 'string', 'max:255'],
-            'city' => ['nullable', 'string', 'max:80'],
+            'state' => ['nullable', Rule::in(config('options.states', []))],
+            // The district, picked from the state's own list once a state is
+            // sent. Builds that send a map-derived city on its own keep saving.
+            'city' => [
+                'nullable',
+                'string',
+                'max:80',
+                function (string $attribute, mixed $value, \Closure $fail) use ($request) {
+                    $state = $request->input('state');
+                    if (blank($value) || blank($state)) {
+                        return;
+                    }
+                    $cities = config("options.state_cities.{$state}", []);
+                    if ($cities !== [] && ! in_array($value, $cities, true)) {
+                        $fail("Pick a district in {$state}.");
+                    }
+                },
+            ],
             'pincode' => ['nullable', 'string', 'max:12'],
             // Bounded to real coordinates — a swapped pair or a stray zero
             // would put the employer in the ocean rather than fail loudly.

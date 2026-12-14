@@ -36,6 +36,11 @@
   @include('site.ui.textarea', ['label' => 'About the company', 'model' => 'co.about', 'rows' => 3, 'max' => 400, 'placeholder' => 'What you do, and why candidates should join…'])
 
   <div class="grid gap-lg">
+    {{-- Picked, never typed: district prices read these two. --}}
+    <div class="grid gap-lg sm:grid-cols-2">
+      <div data-field="co.state">@include('site.ui.select', ['label' => 'State', 'model' => 'co.state', 'items' => "Inthes.opt('states')", 'placeholder' => 'Select state', 'required' => true, 'error' => 'coErrors.state', 'icon' => 'map'])</div>
+      <div data-field="co.city" x-effect="const l = Inthes.citiesOf(co.state); if (co.city && (!co.state || (l.length && !l.includes(co.city)))) co.city = ''">@include('site.ui.select', ['label' => 'District / city', 'model' => 'co.city', 'items' => 'Inthes.citiesOf(co.state)', 'placeholder' => 'Select district', 'required' => true, 'error' => 'coErrors.city', 'disabled' => '!co.state', 'icon' => 'mapPin'])</div>
+    </div>
     @include('site.ui.input', ['label' => 'Address', 'model' => 'co.address', 'placeholder' => 'Building, area, city, state', 'attrs' => 'maxlength=255'])
     <div data-field="co.website">@include('site.ui.input', ['label' => 'Website', 'model' => 'co.website', 'placeholder' => 'www.yourcompany.com', 'attrs' => 'inputmode=url', 'error' => 'coErrors.website'])</div>
   </div>

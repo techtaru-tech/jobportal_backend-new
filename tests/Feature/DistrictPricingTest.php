@@ -151,6 +151,35 @@ class DistrictPricingTest extends TestCase
             $this->getJson("{$this->api}/recruiter/job-plans?job_id={$jobId}")->json('data.plans.0.price_paise'));
     }
 
+    public function test_company_state_and_district_are_picked_from_the_list(): void
+    {
+        $this->zones();
+        $this->setPlan('recruiter_free_jobs', 0);
+        $monthly = Plan::where('code', 'recruiter_monthly')->firstOrFail()->price_paise;
+
+        $recruiter = $this->actingAsRecruiter();
+        $org = Organisation::factory()->for($recruiter, 'recruiter')->verified()
+            ->create(['city' => null, 'address' => 'Somewhere', 'pincode' => null]);
+        $orgId = PublicId::encode('org', $org->id);
+
+        // A district that is not in the state's list is refused.
+        $this->patchJson("{$this->api}/recruiter/organisations/{$orgId}", ['state' => 'Telangana', 'city' => 'Banjara Hills'])
+            ->assertUnprocessable()->assertJsonValidationErrors('city');
+        $this->patchJson("{$this->api}/recruiter/organisations/{$orgId}", ['state' => 'Nowhere', 'city' => 'Jagtial'])
+            ->assertUnprocessable()->assertJsonValidationErrors('state');
+
+        // Picked from the list: priced by it, even with a misleading address.
+        $this->patchJson("{$this->api}/recruiter/organisations/{$orgId}", [
+            'state' => 'Telangana', 'city' => 'Jagtial', 'address' => 'Near Hyderabad highway',
+        ])->assertOk()->assertJsonPath('data.state', 'Telangana')->assertJsonPath('data.city', 'Jagtial');
+
+        $job = JobPosting::factory()->forRecruiter($recruiter)->create(['organisation_id' => $org->id, 'posting_status' => 'draft']);
+        $data = $this->getJson("{$this->api}/recruiter/job-plans?job_id=".PublicId::encode('j', $job->id))->assertOk()->json('data');
+        $this->assertSame((int) round($monthly * 0.7 / 100) * 100, $data['plans'][0]['price_paise']);
+        $this->assertSame('Jagtial', $data['price_location']['district']);
+        $this->assertSame('list', PriceLocation::where('organisation_id', $org->id)->value('source'));
+    }
+
     public function test_admin_zone_rules_and_price_check(): void
     {
         $this->zones();

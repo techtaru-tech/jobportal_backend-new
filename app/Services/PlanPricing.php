@@ -270,7 +270,12 @@ class PlanPricing
         $pinState = IndiaPlaces::stateOfPincode($org?->pincode) ?? IndiaPlaces::stateOfPincode($job?->pincode);
         $hit = null;
         $source = 'matched';
-        if ($org !== null) {
+        if ($org !== null && $org->state && $org->city && IndiaPlaces::isState($org->state)
+            && in_array($org->city, config("options.state_cities.{$org->state}", []), true)) {
+            // Picked from the lists: nothing to guess.
+            $hit = [$org->state, $org->city];
+            $source = 'list';
+        } elseif ($org !== null) {
             $hit = ($org->city ? (IndiaPlaces::district($org->city, $pinState) ?? IndiaPlaces::district($org->city)) : null)
                 ?? ($org->address ? (IndiaPlaces::district($org->address, $pinState) ?? IndiaPlaces::district($org->address)) : null);
         }

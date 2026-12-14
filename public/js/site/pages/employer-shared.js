@@ -279,7 +279,7 @@
   // ── the company form ──────────────────────────────────────────────────
   const blankCompany = () => ({
     id: '', hiring_type: 'company', name: '', email: '', industry: '', size: '', about: '',
-    address: '', website: '', doc_name: '', logo: false, logo_url: '', verified: false, has_doc: false,
+    address: '', state: '', city: '', website: '', doc_name: '', logo: false, logo_url: '', verified: false, has_doc: false,
   })
 
   function companyFrom(org) {
@@ -288,9 +288,16 @@
     Object.assign(co, {
       id: org.id, hiring_type: org.hiring_type || 'company', name: org.name || '', email: org.email || '',
       industry: org.industry || '', size: org.size || '', about: org.about || '', address: org.address || '',
+      state: org.state || '', city: org.city || '',
       website: org.website || '', doc_name: org.document_name || '',
       has_doc: !!org.document_name, logo: !!org.logo, logo_url: org.logo_url || '', verified: !!org.verified,
     })
+    // Saved from the app with a city but no state: find the state whose
+    // district list holds it, so the dropdowns open filled in.
+    if (!co.state && co.city) {
+      const owners = Inthes.opt('states').filter((s) => Inthes.citiesOf(s).includes(co.city))
+      if (owners.length === 1) co.state = owners[0]
+    }
     return co
   }
 
@@ -303,6 +310,8 @@
       industry: orNull(co.industry),
       size: orNull(co.size),
       address: orNull(co.address),
+      state: orNull(co.state),
+      city: orNull(co.city),
       website: orNull(withScheme(co.website)),
       about: orNull(co.about),
     }
@@ -315,6 +324,8 @@
     if (!co.email.trim()) e.email = 'Enter the company email'
     else if (!isEmail(co.email.trim())) e.email = 'Enter a valid company email'
     if (!co.size) e.size = 'Select the company size'
+    if (!co.state) e.state = 'Select the state'
+    else if (!co.city) e.city = 'Select the district'
     if (co.website.trim() && !isUrl(withScheme(co.website))) e.website = 'Enter a valid website, e.g. www.yourcompany.com'
     if (String(co.industry || '').trim().length > 40) e.industry = 'Keep the industry to 40 characters'
     return e

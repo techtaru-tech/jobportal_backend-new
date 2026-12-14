@@ -38,6 +38,7 @@ class OrganisationResource extends JsonResource
             // Structured half of the address, filled by a map pick or a GPS
             // fix in the app. Null on an employer whose address was typed.
             'city' => $this->city,
+            'state' => $this->state,
             'pincode' => $this->pincode,
             'latitude' => $this->latitude,
             'longitude' => $this->longitude,
