@@ -38,6 +38,9 @@ class SubscriptionController extends ApiController
             );
             $payload['active'][$audience->value] = $this->activePayload($request, $audience);
         }
+        // False until the job seeker's state and district are picked: a paid
+        // plan is not sold before then (PaymentController::store).
+        $payload['home_known'] = \App\Services\PlanPricing::seekerHomeKnown($user);
 
         return ApiResponse::data($payload);
     }

@@ -71,6 +71,15 @@ class PaymentController extends ApiController
             $organisation = $this->planCompany($request, $validated['organisation_id'] ?? null);
         }
 
+        // The price depends on the job seeker's district, so it has to be
+        // known — picked from the lists — before a paid plan is sold.
+        if ($audience === NotificationAudience::JobSeeker && ! ($plan['is_free'] ?? false)
+            && ! \App\Services\PlanPricing::seekerHomeKnown($request->user())) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'home_city' => ['Add your current state and district in your profile (Personal information) first. The plan price depends on where you live.'],
+            ]);
+        }
+
         // Charged at the price for where the buyer is — the company for an
         // employer, the home address for a job seeker (see PlanPricing).
         if (! ($plan['is_free'] ?? false)) {

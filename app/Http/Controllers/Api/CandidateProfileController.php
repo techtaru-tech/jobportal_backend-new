@@ -99,6 +99,8 @@ class CandidateProfileController extends ApiController
             }
         }
 
+        $validated = $this->placeHome($validated, $profile);
+
         $profile->fill($validated)->save();
 
         return $this->respond($profile, 'Profile updated.');
@@ -477,5 +479,38 @@ class CandidateProfileController extends ApiController
         $profile->load(['educations', 'workExperiences', 'user']);
 
         return ApiResponse::data(new CandidateProfileResource($profile), $message);
+    }
+
+    /**
+     * A city from the map or GPS (a locality like "Banjara Hills", or a
+     * spelling the list does not use) becomes the listed district it is in,
+     * and fills the state when none was sent — so district prices never
+     * depend on how a geocoder spelled a place.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    private function placeHome(array $validated, \App\Models\CandidateProfile $profile): array
+    {
+        if (! array_key_exists('home_city', $validated) || blank($validated['home_city'])) {
+            return $validated;
+        }
+        $state = $validated['home_state'] ?? (array_key_exists('home_state', $validated) ? null : $profile->home_state);
+        $state = \App\Support\IndiaPlaces::state($state);
+        $pinState = \App\Support\IndiaPlaces::stateOfPincode($validated['home_pincode'] ?? $profile->home_pincode);
+        $city = (string) $validated['home_city'];
+
+        if ($state !== null && in_array($city, config("options.state_cities.{$state}", []), true)) {
+            return $validated;
+        }
+
+        $hit = \App\Support\IndiaPlaces::district($city, $state ?? $pinState)
+            ?? (filled($validated['address'] ?? null) ? \App\Support\IndiaPlaces::district($validated['address'], $state ?? $pinState) : null)
+            ?? ($state === null && $pinState === null ? \App\Support\IndiaPlaces::district($city) : null);
+        if ($hit !== null) {
+            [$validated['home_state'], $validated['home_city']] = $hit;
+        }
+
+        return $validated;
     }
 }

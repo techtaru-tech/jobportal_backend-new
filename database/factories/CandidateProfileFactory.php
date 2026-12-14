@@ -26,6 +26,9 @@ class CandidateProfileFactory extends Factory
             // fixture one sixth of the `personal` bucket short.
             'home_latitude' => 26.9124,
             'home_longitude' => 75.7873,
+            // Picked from the lists; a paid plan is not sold without them.
+            'home_state' => 'Rajasthan',
+            'home_city' => 'Jaipur',
             'qualification' => 'B.Sc Nursing',
             // Part of the Education section alongside the qualification, and
             // missing here — which left this "complete" fixture short of the
@@ -60,6 +63,8 @@ class CandidateProfileFactory extends Factory
             'address' => null,
             'home_latitude' => null,
             'home_longitude' => null,
+            'home_state' => null,
+            'home_city' => null,
             'qualification' => null,
             'experience' => null,
             'location' => null,

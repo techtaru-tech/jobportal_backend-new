@@ -101,7 +101,21 @@ document.addEventListener('alpine:init', () => {
     get isGated() { return this.outstanding.length > 0 },
     _requiredOf(key) { return (STEP_FIELDS[key] || []).filter((f) => this.outstanding.includes(f)) },
     /** A step this job needs something from: no Skip, and Save waits until it is filled. */
-    stepRequired(key) { return this.isGated && this._requiredOf(key).length > 0 },
+    stepRequired(key) { return key === 'personal' || this.jobRequires(key) },
+    /** The job being applied to needs something from [key] ("Required for this job"). */
+    jobRequires(key) { return this.isGated && this._requiredOf(key).length > 0 },
+    /**
+     * Where the candidate lives, picked from the lists, is asked of everyone
+     * on the first step: plan prices go by district.
+     */
+    get homeMissing() {
+      // The lists not loaded (offline): never trap anyone on this step.
+      if (!Inthes.opt('states').length) return []
+      const out = []
+      if (!this.pf.home_state) out.push('Current state')
+      if (!this.pf.home_city) out.push('Current city / district')
+      return out
+    },
     /** Read from the form, not the saved profile — satisfied the moment it is filled in. */
     _fieldAnswered(field) {
       const f = this.pf
@@ -119,7 +133,11 @@ document.addEventListener('alpine:init', () => {
     },
     /** "To continue, fill in: …" — what [key] still owes this job, in on-screen words. */
     gateMissingOn(key) {
-      if (!this.isGated) return []
+      const home = key === 'personal' ? this.homeMissing : []
+      if (!this.isGated) return home
+      return [...home, ...this._jobMissingOn(key)]
+    },
+    _jobMissingOn(key) {
       const out = []
       for (const f of this._requiredOf(key)) {
         const field = f === 'resume' ? RESUME_INPUT[key] : f
@@ -201,6 +219,7 @@ document.addEventListener('alpine:init', () => {
     _problem(key) {
       if (key === 'personal') {
         if (!trim(this.pf.name)) return 'Enter your full name'
+        if (this.homeMissing.length) return 'Select your ' + this.homeMissing.join(' and ').toLowerCase()
         return this._profPhoneProblem()
       }
       if (key === 'education' && this.profEduStarted) return this._profEduProblem()
@@ -344,8 +363,19 @@ document.addEventListener('alpine:init', () => {
     async later() {
       if (this.busy) return
       if (this.isGated) { this.abandonGate(); return }
+      // Where they live cannot wait: plan prices go by district.
+      if (this.homeMissing.length) {
+        this.step = STEPS.findIndex((s) => s.key === 'personal')
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+        Inthes.toast('Select your ' + this.homeMissing.join(' and ').toLowerCase() + ' first', true)
+        return
+      }
+      // Personal: saved even without a name, so the picked state and
+      // district are never lost on the way out.
+      const problem = this._key === 'personal' ? this._profPhoneProblem() : this._problem(this._key)
+      if (problem && this._key === 'personal') { Inthes.toast(problem, true); return }
       this.busy = true
-      if (!this._problem(this._key)) { try { await this._save(this._key) } catch (e) { /* never trap someone who asked to leave */ } }
+      if (!problem) { try { await this._save(this._key) } catch (e) { /* never trap someone who asked to leave */ } }
       await this._renderResume()
       location.href = this.nextUrl || '/jobs'
     },

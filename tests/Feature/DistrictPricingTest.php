@@ -180,6 +180,52 @@ class DistrictPricingTest extends TestCase
         $this->assertSame('list', PriceLocation::where('organisation_id', $org->id)->value('source'));
     }
 
+    public function test_a_paid_plan_needs_the_job_seekers_state_and_district(): void
+    {
+        $this->zones();
+        $this->actingAsCandidate(['home_state' => null, 'home_city' => null, 'home_pincode' => null, 'address' => 'Somewhere']);
+        $this->assertFalse($this->getJson("{$this->api}/subscription")->json('data.home_known'));
+
+        $this->postJson("{$this->api}/payments/orders", ['audience' => 'jobSeeker', 'plan_id' => 'seeker_pro', 'method' => 'upi'])
+            ->assertUnprocessable()->assertJsonValidationErrors('home_city');
+
+        $this->patchJson("{$this->api}/candidate/profile", ['home_state' => 'Telangana', 'home_city' => 'Jagtial'])->assertOk();
+        $this->assertTrue($this->getJson("{$this->api}/subscription")->json('data.home_known'));
+        $this->postJson("{$this->api}/payments/orders", ['audience' => 'jobSeeker', 'plan_id' => 'seeker_pro', 'method' => 'upi'])->assertOk();
+    }
+
+    public function test_a_map_or_gps_city_is_saved_as_its_listed_district(): void
+    {
+        $this->actingAsCandidate(['home_state' => null, 'home_city' => null, 'home_pincode' => null, 'address' => null]);
+
+        // An older app sends the geocoder's city alone: the district and state are found.
+        $this->patchJson("{$this->api}/candidate/profile", ['home_city' => 'Bangalore', 'home_pincode' => '560001'])->assertOk()
+            ->assertJsonPath('data.home_state', 'Karnataka')->assertJsonPath('data.home_city', 'Bengaluru');
+
+        // A locality, with the district in the picked address.
+        $this->patchJson("{$this->api}/candidate/profile", [
+            'home_city' => 'Banjara Hills', 'home_state' => null, 'home_pincode' => '500034',
+            'address' => 'Road No. 12, Banjara Hills, Hyderabad, Telangana',
+        ])->assertOk()->assertJsonPath('data.home_state', 'Telangana')->assertJsonPath('data.home_city', 'Hyderabad');
+
+        // Picked from the lists: kept exactly; a district from another state is refused.
+        $this->patchJson("{$this->api}/candidate/profile", ['home_state' => 'Telangana', 'home_city' => 'Jagtial'])->assertOk()
+            ->assertJsonPath('data.home_city', 'Jagtial');
+        $this->patchJson("{$this->api}/candidate/profile", ['home_state' => 'Telangana', 'home_city' => 'Pune'])
+            ->assertUnprocessable()->assertJsonValidationErrors('home_city');
+    }
+
+    public function test_the_app_resolves_a_map_pick_to_its_listed_district(): void
+    {
+        $r = fn (array $q) => $this->getJson("{$this->api}/places/resolve?".http_build_query($q))->assertOk()->json('data');
+
+        $this->assertSame(['state' => 'Telangana', 'district' => 'Hyderabad'],
+            $r(['city' => 'Banjara Hills', 'district' => 'Hyderabad', 'state' => 'Telangana', 'pincode' => '500034']));
+        $this->assertSame(['state' => 'Karnataka', 'district' => 'Bengaluru'], $r(['city' => 'Bangalore', 'state' => 'Karnataka']));
+        $this->assertSame(['state' => 'Telangana', 'district' => 'Karimnagar'], $r(['city' => 'Gangadhara', 'district' => 'Karimnagar', 'state' => 'Telangana']));
+        $this->assertSame(['state' => '', 'district' => ''], $r(['city' => 'Nowhere']));
+    }
+
     public function test_admin_zone_rules_and_price_check(): void
     {
         $this->zones();

@@ -165,6 +165,8 @@ class SiteController extends Controller
             'page' => $page,
             'slug' => $slug,
             'title' => $page->title ?? ucfirst($slug),
+            // Who to reach: Admin → Content → Contact.
+            'contact' => (array) ($slug === 'contact' ? $page?->meta : ContentPage::where('slug', 'contact')->value('meta')),
         ]);
     }
 

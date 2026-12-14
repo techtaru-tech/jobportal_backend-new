@@ -24,8 +24,7 @@ class PlanHistoryTest extends TestCase
     private function boughtAtOneRupee(): array
     {
         $this->setPlan('seeker_price_paise', 100);
-        $user = User::factory()->create();
-        Sanctum::actingAs($user);
+        $user = $this->actingAsCandidate();
 
         $order = $this->postJson("{$this->api}/payments/orders", [
             'audience' => 'jobSeeker', 'plan_id' => 'seeker_pro', 'method' => 'upi',

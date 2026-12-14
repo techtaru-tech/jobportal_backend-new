@@ -80,7 +80,7 @@
 
   <div class="grid gap-lg">
     <label class="block">
-      <span class="wa-label">Current state @include('site.ui.mark', ['required' => false])</span>
+      <span class="wa-label">Current state @include('site.ui.mark', ['required' => true])</span>
       <div class="relative">
         <span class="pointer-events-none absolute left-md top-1/2 -translate-y-1/2 text-ink-muted">@include('admin.partials.icon', ['name' => 'map', 'class' => 'h-[18px] w-[18px]'])</span>
         <select x-model="pf.home_state" @change="profPickState()" class="wa-input cursor-pointer appearance-none pl-[44px] pr-10">
@@ -91,7 +91,7 @@
       </div>
     </label>
     <label class="block">
-      <span class="wa-label">Current city @include('site.ui.mark', ['required' => false])</span>
+      <span class="wa-label">Current city / district @include('site.ui.mark', ['required' => true])</span>
       <div class="relative">
         <span class="pointer-events-none absolute left-md top-1/2 z-[1] -translate-y-1/2 text-ink-muted">@include('admin.partials.icon', ['name' => 'mapPin', 'class' => 'h-[18px] w-[18px]'])</span>
         <select x-model="pf.home_city" :disabled="!pf.home_state" class="wa-input cursor-pointer appearance-none pl-[44px] pr-10 disabled:cursor-not-allowed disabled:opacity-60">

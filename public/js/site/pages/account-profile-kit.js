@@ -537,6 +537,7 @@
       async profSavePersonal() {
         const f = this.pf
         if (!trim(f.name)) { toast('Enter your full name', true); return }
+        if (!f.home_state || !f.home_city) { toast(!f.home_state ? 'Select your current state' : 'Select your current city / district', true); return }
         const problem = this._profPhoneProblem()
         if (problem) { toast(problem, true); return }
         await this._profRun(async () => {

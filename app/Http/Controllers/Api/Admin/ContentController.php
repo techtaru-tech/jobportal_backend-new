@@ -79,6 +79,11 @@ class ContentController extends ApiController
             'title' => ['sometimes', 'string', 'max:150'],
             'body' => ['nullable', 'string', 'max:20000'],
             'meta' => ['nullable', 'array'],
+            'meta.email' => ['nullable', 'email', 'max:190'],
+            'meta.phone' => ['nullable', 'string', 'max:20'],
+            'meta.business_name' => ['nullable', 'string', 'max:150'],
+            'meta.address' => ['nullable', 'string', 'max:300'],
+            'meta.hours' => ['nullable', 'string', 'max:80'],
         ]);
 
         $page = ContentPage::firstOrNew(['slug' => $slug], ['title' => ucfirst($slug)]);

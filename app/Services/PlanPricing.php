@@ -204,6 +204,24 @@ class PlanPricing
         return self::forUser($user, NotificationAudience::JobSeeker);
     }
 
+    /**
+     * Whether a job seeker's home is known exactly: a state and a district
+     * from the lists on the profile, or a district an admin set by hand.
+     * Without it a paid plan is not sold (see PaymentController::store).
+     */
+    public static function seekerHomeKnown(User $user): bool
+    {
+        $p = $user->candidateProfile()->first();
+        if ($p !== null && IndiaPlaces::isState($p->home_state)
+            && in_array($p->home_city, config("options.state_cities.{$p->home_state}", []), true)) {
+            return true;
+        }
+
+        return self::ready() && PriceLocation::query()
+            ->where('user_id', $user->id)->where('audience', NotificationAudience::JobSeeker->value)
+            ->where('is_override', true)->exists();
+    }
+
     /** A context for a place typed in the admin price check. */
     public static function forPlace(?string $state, ?string $district): ?array
     {

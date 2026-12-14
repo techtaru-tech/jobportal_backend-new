@@ -1300,11 +1300,25 @@
       movePlan(sideKey, index, dir) {
         const p = this.pricing
         const list = p.plans[sideKey] || []
-        const to = index + dir
-        if (p.rowBusy || to < 0 || to >= list.length) return
+        const to = dir === 'top' ? 0 : index + dir
+        if (p.rowBusy || to < 0 || to >= list.length || to === index) return
         const ids = list.map((x) => x.id)
-        ;[ids[index], ids[to]] = [ids[to], ids[index]]
-        p.rowBusy = list[index].id
+        if (dir === 'top') ids.unshift(ids.splice(index, 1)[0])
+        else [ids[index], ids[to]] = [ids[to], ids[index]]
+        this._savePlanOrder(sideKey, ids, list[index].id)
+      },
+
+      /** Puts a side's plans cheapest first (same price: shorter plan first). */
+      sortPlansByPrice(sideKey) {
+        const list = [...(this.pricing.plans[sideKey] || [])]
+        if (this.pricing.rowBusy || list.length < 2) return
+        list.sort((a, b) => (Number(a.price) - Number(b.price)) || ((a.days || 0) - (b.days || 0)))
+        this._savePlanOrder(sideKey, list.map((x) => x.id), 'sort')
+      },
+
+      _savePlanOrder(sideKey, ids, busyKey) {
+        const p = this.pricing
+        p.rowBusy = busyKey
         this.api('/admin/plans/order', { method: 'PUT', body: { audience: sideKey, ids } })
           .then((res) => { this._setPricing(res.data); this.showToast(res.message || 'Order saved.') })
           .catch((err) => this.showToast(err.message, true))
@@ -2052,8 +2066,16 @@
       },
 
       savePage(page) {
+        const body = { title: page.title, body: page.body }
+        if (page.slug === 'contact') {
+          const m = { ...(page.meta || {}) }
+          const digits = String(m.phone || '').replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '')
+          if (digits.length === 10) { m.phone = '+91' + digits; m.phone_display = '+91 ' + digits.slice(0, 5) + ' ' + digits.slice(5) }
+          else if (!digits) { m.phone = ''; m.phone_display = '' }
+          body.meta = m
+        }
         this.api('/admin/content/pages/' + page.slug,
-          { method: 'PATCH', body: { title: page.title, body: page.body } })
+          { method: 'PATCH', body })
           .then(() => this.showToast('Saved.'))
           .catch((e) => this.showToast(e.message, true))
       },

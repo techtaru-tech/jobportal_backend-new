@@ -28,9 +28,14 @@
                   <span class="block text-kicker text-ink-secondary" x-text="side.title"></span>
                   <span class="block text-caption text-ink-muted" x-text="side.hint"></span>
                 </div>
-                <button type="button" x-show="can('billing.plans')" @click="openPlanEditor(side.key)" class="wa-btn-sm shrink-0">
-                  <span x-html="ICONS.plus" class="[&>svg]:h-4 [&>svg]:w-4"></span> Add plan
-                </button>
+                <div class="flex shrink-0 flex-wrap items-center justify-end gap-xs">
+                  <button type="button" x-show="can('billing.plans') && pricing.plans[side.key].length > 1" @click="sortPlansByPrice(side.key)"
+                          :disabled="pricing.rowBusy" title="Show these plans cheapest first, on the website and in the app"
+                          class="wa-btn-ghost-sm">&#8593; Cheapest first</button>
+                  <button type="button" x-show="can('billing.plans')" @click="openPlanEditor(side.key)" class="wa-btn-sm">
+                    <span x-html="ICONS.plus" class="[&>svg]:h-4 [&>svg]:w-4"></span> Add plan
+                  </button>
+                </div>
               </div>
 
               <template x-if="!pricing.plans[side.key].length">
@@ -45,6 +50,9 @@
                     <div class="flex shrink-0 items-center gap-xs">
                       <span class="inline-flex h-7 w-7 items-center justify-center rounded-full bg-surface-muted text-caption font-semibold text-ink-secondary"
                             x-text="i + 1" :title="'Shown at position ' + (i + 1)"></span>
+                      <button type="button" x-show="can('billing.plans') && i > 0" @click="movePlan(side.key, i, 'top')" :disabled="pricing.rowBusy"
+                              aria-label="Move to top" title="Move to top"
+                              class="inline-flex h-7 items-center justify-center rounded px-xs text-[11px] font-semibold text-ink-muted hover:bg-surface-muted hover:text-ink disabled:opacity-30">Top</button>
                       <div class="flex flex-col" x-show="can('billing.plans') && pricing.plans[side.key].length > 1">
                         <button type="button" @click="movePlan(side.key, i, -1)" :disabled="i === 0 || pricing.rowBusy"
                                 aria-label="Move up" title="Move up"

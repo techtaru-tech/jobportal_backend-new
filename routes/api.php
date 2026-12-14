@@ -58,6 +58,9 @@ Route::prefix('v1')->group(function () {
     // legal copy is shown to guests too, and none of it is personal.
     Route::get('content', ContentController::class);
 
+    // The listed state / district for a map pick or GPS fix (PlaceController).
+    Route::get('places/resolve', \App\Http\Controllers\Api\PlaceController::class)->middleware('throttle:60,1');
+
     /* §4 Public job browse — readable by guests --------------------------- */
     Route::middleware('guest.token')->group(function () {
         Route::get('jobs', [JobController::class, 'index']);

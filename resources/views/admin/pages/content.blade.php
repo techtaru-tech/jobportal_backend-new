@@ -43,6 +43,39 @@
                       class="w-full min-h-[92px] resize-y rounded-field bg-surface-muted px-md py-md text-input leading-normal text-ink border-hair border-transparent outline-none transition-[border-color,box-shadow] duration-micro focus:border-focus focus:border-primary focus:shadow-glow disabled:cursor-not-allowed disabled:opacity-60"></textarea>
           </label>
 
+
+          {{-- Contact details: shown on the website's Contact, Terms, Refund and
+               Cancellation pages and in the app. Payment gateways check them. --}}
+          <template x-if="page.slug === 'contact'">
+            <div class="mt-md grid gap-md sm:grid-cols-2">
+              <label class="block sm:col-span-2">
+                <span class="mb-[5px] block text-label text-ink-secondary">Business / legal name</span>
+                <input x-model="page.meta.business_name" placeholder="As on your GST / bank / payment gateway account" :disabled="!can('content.manage')"
+                       class="w-full h-[50px] rounded-field bg-surface-muted px-md text-input text-ink border-hair border-transparent outline-none transition-[border-color,box-shadow] duration-micro focus:border-focus focus:border-primary focus:shadow-glow disabled:cursor-not-allowed disabled:opacity-60">
+              </label>
+              <label class="block">
+                <span class="mb-[5px] block text-label text-ink-secondary">Support email</span>
+                <input x-model="page.meta.email" placeholder="support@yourcompany.com" :disabled="!can('content.manage')"
+                       class="w-full h-[50px] rounded-field bg-surface-muted px-md text-input text-ink border-hair border-transparent outline-none transition-[border-color,box-shadow] duration-micro focus:border-focus focus:border-primary focus:shadow-glow disabled:cursor-not-allowed disabled:opacity-60">
+              </label>
+              <label class="block">
+                <span class="mb-[5px] block text-label text-ink-secondary">Support phone</span>
+                <input x-model="page.meta.phone" placeholder="10-digit mobile or landline" :disabled="!can('content.manage')"
+                       class="w-full h-[50px] rounded-field bg-surface-muted px-md text-input text-ink border-hair border-transparent outline-none transition-[border-color,box-shadow] duration-micro focus:border-focus focus:border-primary focus:shadow-glow disabled:cursor-not-allowed disabled:opacity-60">
+              </label>
+              <label class="block">
+                <span class="mb-[5px] block text-label text-ink-secondary">Support hours</span>
+                <input x-model="page.meta.hours" placeholder="Mon–Sat, 9 AM – 7 PM IST" :disabled="!can('content.manage')"
+                       class="w-full h-[50px] rounded-field bg-surface-muted px-md text-input text-ink border-hair border-transparent outline-none transition-[border-color,box-shadow] duration-micro focus:border-focus focus:border-primary focus:shadow-glow disabled:cursor-not-allowed disabled:opacity-60">
+              </label>
+              <label class="block sm:col-span-2">
+                <span class="mb-[5px] block text-label text-ink-secondary">Registered address</span>
+                <input x-model="page.meta.address" placeholder="Building, street, city, state, pincode" :disabled="!can('content.manage')"
+                       class="w-full h-[50px] rounded-field bg-surface-muted px-md text-input text-ink border-hair border-transparent outline-none transition-[border-color,box-shadow] duration-micro focus:border-focus focus:border-primary focus:shadow-glow disabled:cursor-not-allowed disabled:opacity-60">
+              </label>
+            </div>
+          </template>
+
           <button x-show="can('content.manage')" @click="savePage(page)"
                   class="mt-md inline-flex h-[42px] items-center justify-center gap-sm rounded-button px-md text-btn font-semibold
                          bg-primary text-ink-onPrimary shadow-button transition-[background-color,transform] duration-micro ease-out

@@ -56,7 +56,7 @@
       <h1 class="text-h1 text-ink" x-text="STEPS[step].title"></h1>
       <p class="mt-xs text-bodysm text-ink-secondary" x-text="STEPS[step].subtitle"></p>
       {{-- Says which steps are the gate, so a Save that will not go is explained. --}}
-      <p x-show="stepRequired(STEPS[step].key)" x-cloak class="mt-sm inline-block rounded-field bg-primary-light px-sm py-[4px] text-caption font-semibold text-primary-dark">Required for this job</p>
+      <p x-show="jobRequires(STEPS[step].key)" x-cloak class="mt-sm inline-block rounded-field bg-primary-light px-sm py-[4px] text-caption font-semibold text-primary-dark">Required for this job</p>
     </div>
 
     {{-- 1 · About you --}}

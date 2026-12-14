@@ -54,6 +54,14 @@
         <p class="text-bodysm text-ink-secondary" x-show="!active?.expires_at && currentPlan?.is_free">No expiry · free forever</p>
       </div>
 
+      {{-- Job seeker prices go by district: asked for before a paid plan. --}}
+      <div x-show="audience === 'jobSeeker' && sub && sub.home_known === false" x-cloak
+           class="flex flex-wrap items-center gap-md rounded-card border-hair border-warning bg-warning-bg px-lg py-md">
+        <span class="text-warning">@include('admin.partials.icon', ['name' => 'mapPin', 'class' => 'h-5 w-5'])</span>
+        <p class="min-w-0 flex-1 text-bodysm text-ink">Select your current state and district first. The plan price depends on where you live.</p>
+        <a href="/account#personal" class="wa-btn-sm">Add location</a>
+      </div>
+
       {{-- Plan cards --}}
       <section>
         <p class="wa-section-title">Choose your plan</p>

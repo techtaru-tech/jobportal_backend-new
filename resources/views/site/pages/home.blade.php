@@ -121,10 +121,10 @@
 
                     {{-- A phone frame drawn in CSS, not an image asset: it stays
                          sharp at any density and costs no download. --}}
-                    <div class="relative rounded-[38px] border-[10px] border-surface-dark bg-canvas shadow-raised">
+                    <div class="relative h-[600px] rounded-[38px] border-[10px] border-surface-dark bg-canvas shadow-raised">
                         <div class="absolute left-1/2 top-[10px] z-10 h-[5px] w-[80px] -translate-x-1/2 rounded-full bg-surface-dark/80"></div>
 
-                        <div class="overflow-hidden rounded-[28px]">
+                        <div class="flex h-full flex-col overflow-hidden rounded-[28px]">
                             <div class="bg-primary px-lg pb-xl pt-xxl">
                                 <span class="block text-kicker text-white/70">GOOD MORNING</span>
                                 <span class="mt-xs block text-h3 text-white">Find your next role</span>
@@ -136,8 +136,8 @@
                                 </div>
                             </div>
 
-                            <div class="space-y-sm bg-canvas-alt p-md">
-                                @foreach ($latest->take(3) as $preview)
+                            <div class="flex-1 space-y-sm bg-canvas-alt p-md">
+                                @forelse ($latest->take(3) as $preview)
                                     <div class="rounded-card border-hair border-hairline bg-surface p-md shadow-card">
                                         <div class="flex items-center gap-sm">
                                             <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-logo bg-primary-light text-caption font-semibold text-primary-dark">
@@ -149,6 +149,30 @@
                                             </div>
                                         </div>
                                     </div>
+                                @empty
+                                    {{-- No live job yet: placeholder rows, not invented
+                                         listings, so the picture still reads as the app. --}}
+                                    <span class="block text-caption font-semibold text-ink-secondary">Latest jobs</span>
+                                    @foreach ([[70, 45], [80, 35], [60, 50], [75, 40]] as [$a, $b])
+                                        <div class="rounded-card border-hair border-hairline bg-surface p-md shadow-card">
+                                            <div class="flex items-center gap-sm">
+                                                <span class="h-8 w-8 shrink-0 rounded-logo bg-primary-light"></span>
+                                                <div class="min-w-0 flex-1 space-y-[6px]">
+                                                    <span class="block h-[8px] rounded-full bg-hairline" style="width: {{ $a }}%"></span>
+                                                    <span class="block h-[6px] rounded-full bg-surface-muted" style="width: {{ $b }}%"></span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                @endforelse
+                            </div>
+
+                            {{-- The app's bottom tab bar. --}}
+                            <div class="flex items-center justify-around border-t border-hairline bg-surface px-md py-sm">
+                                @foreach (['home', 'search', 'briefcase', 'user'] as $i => $tab)
+                                    <span class="{{ $i === 0 ? 'text-primary' : 'text-ink-muted' }}">
+                                        @include('admin.partials.icon', ['name' => $tab, 'class' => 'h-5 w-5'])
+                                    </span>
                                 @endforeach
                             </div>
                         </div>
