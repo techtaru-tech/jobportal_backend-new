@@ -259,6 +259,37 @@ class DistrictPricingTest extends TestCase
             ->assertJsonPath('data.home_state', 'Tamil Nadu')->assertJsonPath('data.home_city', 'Madurai');
     }
 
+    public function test_a_pincode_across_a_state_border_is_no_mismatch(): void
+    {
+        $this->zones([['state' => 'Delhi', 'district' => '', 'zone' => (string) PriceZone::where('name', 'Small city')->value('id')]]);
+        $pro = Plan::where('code', 'seeker_pro')->firstOrFail()->price_paise;
+
+        // 110025 has post offices in Delhi and in Uttar Pradesh: it names
+        // neither state alone, so a Delhi home with it is not a "mismatch".
+        $this->assertNull(IndiaPlaces::stateOfPincode('110025'));
+        $seeker = $this->actingAsCandidate(['home_state' => 'Delhi', 'home_city' => 'South East Delhi', 'home_pincode' => '110025']);
+        $this->assertSame((int) round($pro * 0.7 / 100) * 100, $this->seekerPrice());
+        $this->assertSame('ok', PriceLocation::where('user_id', $seeker->id)->value('status'));
+    }
+
+    public function test_a_district_filled_in_from_the_pincode_starts_no_90_day_hold(): void
+    {
+        $this->zones();
+        $pro = Plan::where('code', 'seeker_pro')->firstOrFail()->price_paise;
+
+        // Priced by the state alone before (an unlisted village), then the
+        // backfill finds the district from the pincode.
+        $seeker = $this->actingAsCandidate(['home_state' => 'Telangana', 'home_city' => 'Ogulapur', 'home_pincode' => '505467', 'address' => null]);
+        PriceLocation::create(['user_id' => $seeker->id, 'audience' => 'jobSeeker', 'organisation_id' => 0,
+            'state' => 'Telangana', 'district' => null, 'source' => 'list', 'status' => 'unclear']);
+        (require database_path('migrations/2026_12_15_000001_fill_candidate_home_districts_by_pincode.php'))->up();
+
+        $row = PriceLocation::where('user_id', $seeker->id)->first();
+        $this->assertSame(['Telangana', 'Siddipet', null], [$row->state, $row->district, $row->previous_state]);
+        $this->assertSame((int) round($pro * 0.7 / 100) * 100, $this->seekerPrice());
+        $this->assertNull(PriceLocation::where('user_id', $seeker->id)->value('changed_at'));
+    }
+
     public function test_admin_zone_rules_and_price_check(): void
     {
         $this->zones();

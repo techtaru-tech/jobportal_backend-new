@@ -106,8 +106,12 @@ class IndiaPlaces
         if (strlen($pin) !== 6 || $pin[0] === '0') {
             return null;
         }
-        if (($known = self::districtOfPincode($pin)) !== null) {
-            return $known[0];
+        if (self::districtOfPincode($pin) !== null) {
+            // A pincode across a state border (46 of them, e.g. 110025 Delhi
+            // and Uttar Pradesh) names no one state.
+            $states = self::statesOfPincode($pin);
+
+            return count($states) === 1 ? $states[0] : null;
         }
         $three = substr($pin, 0, 3);
         if (array_key_exists($three, self::PIN_STATES)) {
@@ -136,7 +140,8 @@ class IndiaPlaces
         // village or a taluk town ("Pollachi", "Bagalur") that the geocoder
         // names but the district list does not.
         $byPin = self::districtOfPincode($v['pincode'] ?? null);
-        $state = self::state($v['state'] ?? null) ?? $byPin[0] ?? self::stateOfPincode($v['pincode'] ?? null);
+        $pinStates = $byPin !== null ? self::statesOfPincode((string) $v['pincode']) : [];
+        $state = self::state($v['state'] ?? null) ?? self::stateOfPincode($v['pincode'] ?? null);
 
         // 1. The city or district named exactly (or by another name for it)
         //    on the list — a listed city such as Hosur stays itself.
@@ -147,7 +152,7 @@ class IndiaPlaces
             }
         }
         // ...unless the pincode puts the place in another state.
-        if ($hit !== null && $byPin !== null && $hit[0] !== $byPin[0]) {
+        if ($hit !== null && $pinStates !== [] && ! in_array($hit[0], $pinStates, true)) {
             $hit = null;
         }
         // 2. The pincode's district. A pincode that spans districts
@@ -157,9 +162,10 @@ class IndiaPlaces
         //    where most of its post offices are.
         //    Too evenly split to say: left for the address below, or blank
         //    for the person to pick, rather than guessed.
-        if ($hit === null && $byPin !== null && ($state === null || $byPin[0] === $state)) {
-            $hit = self::sharedPincodeDistrict((string) $v['pincode'], $v) ?? $byPin;
-            if ($hit[1] === '') {
+        if ($hit === null && $byPin !== null) {
+            $hit = self::sharedPincodeDistrict((string) $v['pincode'], $v, $state)
+                ?? (($state === null || $byPin[0] === $state) ? $byPin : null);
+            if ($hit !== null && $hit[1] === '') {
                 $state ??= $hit[0];
                 $hit = null;
             }
@@ -192,13 +198,23 @@ class IndiaPlaces
      * @param  array<string, string|null>  $place
      * @return array{0: string, 1: string}|null
      */
-    private static function sharedPincodeDistrict(string $pincode, array $place): ?array
+    private static function sharedPincodeDistrict(string $pincode, array $place, ?string $state = null): ?array
     {
         self::$shared ??= require resource_path('data/india_pincodes_shared.php');
         $pin = preg_replace('/\D/', '', $pincode);
         $options = self::$shared[$pin] ?? null;
         if ($options === null) {
             return null;
+        }
+        // Only the districts in the state the place is in.
+        if ($state !== null) {
+            $options = array_filter($options, fn ($sd) => str_starts_with($sd, $state.'|'), ARRAY_FILTER_USE_KEY);
+            if ($options === []) {
+                return null;
+            }
+            if (count($options) === 1) {
+                return explode('|', array_key_first($options), 2);
+            }
         }
 
         $words = ' '.self::plain(implode(' ', array_filter([$place['city'] ?? '', $place['district'] ?? '', $place['address'] ?? '']))).' ';
@@ -233,6 +249,23 @@ class IndiaPlaces
         [$state] = explode('|', $top, 2);
 
         return $counts[$top] * 3 >= array_sum($counts) * 2 ? explode('|', $top, 2) : [$state, ''];
+    }
+
+    /**
+     * Every state a pincode's post offices are in (one for all but 46).
+     *
+     * @return list<string>
+     */
+    private static function statesOfPincode(string $pincode): array
+    {
+        self::$shared ??= require resource_path('data/india_pincodes_shared.php');
+        $pin = preg_replace('/\D/', '', $pincode);
+        if (isset(self::$shared[$pin])) {
+            return array_values(array_unique(array_map(fn ($sd) => explode('|', $sd, 2)[0], array_keys(self::$shared[$pin]))));
+        }
+        $one = self::districtOfPincode($pin);
+
+        return $one === null ? [] : [$one[0]];
     }
 
     /** @var array<string, array<string, string>>|null pincode => "State|District" => "office|office" */

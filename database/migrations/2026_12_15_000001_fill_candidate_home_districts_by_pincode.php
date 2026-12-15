@@ -3,6 +3,7 @@
 use App\Support\IndiaPlaces;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Job seekers whose home district is still not on the lists — a village or a
@@ -37,6 +38,43 @@ return new class extends Migration
                     }
                 }
             });
+
+        $this->priceWithoutHold();
+    }
+
+    /**
+     * A district this backfill (or the one before it) filled in is the same
+     * place made clear, not a move: the job seeker's price record takes it
+     * as is, so the 90-day "higher of before and after" hold does not start
+     * — and one it already started for that alone is lifted.
+     */
+    private function priceWithoutHold(): void
+    {
+        if (! Schema::hasTable('price_locations')) {
+            return;
+        }
+        $lists = config('options.state_cities', []);
+
+        DB::table('price_locations as l')
+            ->join('candidate_profiles as p', 'p.user_id', '=', 'l.user_id')
+            ->where('l.audience', 'jobSeeker')->where('l.is_override', false)
+            ->select(['l.id', 'l.state', 'l.district', 'l.previous_state', 'l.previous_district', 'l.changed_at', 'p.home_state', 'p.home_city'])
+            ->orderBy('l.id')
+            ->chunkById(500, function ($rows) use ($lists) {
+                foreach ($rows as $r) {
+                    $listed = $r->home_state && in_array($r->home_city, $lists[$r->home_state] ?? [], true);
+                    if ($r->district === null && $listed && $r->state === $r->home_state) {
+                        DB::table('price_locations')->where('id', $r->id)->update([
+                            'district' => $r->home_city, 'source' => 'list', 'status' => 'ok', 'note' => null,
+                        ]);
+                    } elseif ($r->previous_state !== null && $r->previous_state === $r->state && $r->previous_district === null
+                        && $r->changed_at !== null && $r->changed_at >= '2026-12-14') {
+                        DB::table('price_locations')->where('id', $r->id)->update([
+                            'previous_state' => null, 'previous_district' => null, 'changed_at' => null,
+                        ]);
+                    }
+                }
+            }, 'l.id', 'id');
     }
 
     public function down(): void
