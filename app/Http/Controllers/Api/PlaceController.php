@@ -25,22 +25,8 @@ class PlaceController extends ApiController
             'pincode' => ['nullable', 'string', 'max:12'],
         ]);
 
-        $state = IndiaPlaces::state($v['state'] ?? null) ?? IndiaPlaces::stateOfPincode($v['pincode'] ?? null);
-        $hit = null;
-        foreach (['city', 'district', 'address'] as $field) {
-            $text = $v[$field] ?? null;
-            if (blank($text)) {
-                continue;
-            }
-            $hit = IndiaPlaces::district($text, $state) ?? ($state === null ? IndiaPlaces::district($text) : null);
-            if ($hit !== null) {
-                break;
-            }
-        }
+        [$state, $district] = IndiaPlaces::resolve($v);
 
-        return ApiResponse::data([
-            'state' => $hit[0] ?? ($state ?? ''),
-            'district' => $hit[1] ?? '',
-        ]);
+        return ApiResponse::data(['state' => $state, 'district' => $district]);
     }
 }

@@ -497,18 +497,22 @@ class CandidateProfileController extends ApiController
         }
         $state = $validated['home_state'] ?? (array_key_exists('home_state', $validated) ? null : $profile->home_state);
         $state = \App\Support\IndiaPlaces::state($state);
-        $pinState = \App\Support\IndiaPlaces::stateOfPincode($validated['home_pincode'] ?? $profile->home_pincode);
         $city = (string) $validated['home_city'];
 
         if ($state !== null && in_array($city, config("options.state_cities.{$state}", []), true)) {
             return $validated;
         }
 
-        $hit = \App\Support\IndiaPlaces::district($city, $state ?? $pinState)
-            ?? (filled($validated['address'] ?? null) ? \App\Support\IndiaPlaces::district($validated['address'], $state ?? $pinState) : null)
-            ?? ($state === null && $pinState === null ? \App\Support\IndiaPlaces::district($city) : null);
-        if ($hit !== null) {
-            [$validated['home_state'], $validated['home_city']] = $hit;
+        // A city not on the list (a village, a taluk town, another spelling):
+        // the same resolving as a map pick, pincode → district included.
+        [$s, $d] = \App\Support\IndiaPlaces::resolve([
+            'city' => $city,
+            'state' => $state,
+            'address' => $validated['address'] ?? null,
+            'pincode' => $validated['home_pincode'] ?? $profile->home_pincode,
+        ]);
+        if ($s !== '' && $d !== '') {
+            [$validated['home_state'], $validated['home_city']] = [$s, $d];
         }
 
         return $validated;

@@ -1122,6 +1122,24 @@
    * the city or district it sits in. All from the map; nothing stored.
    */
   async function locate(place, lat, lng, cities = null, maxKm = 80) {
+    // The server first (GET /places/resolve): it knows every pincode's
+    // district (India Post), so a village or taluk town lands in the right
+    // district rather than a name that merely appears in its address.
+    if (place && !cities) {
+      try {
+        const q = new URLSearchParams()
+        for (const k of ['city', 'district', 'state', 'address', 'pincode']) {
+          const v = String(place[k] || '').trim()
+          if (v) q.set(k, v.slice(0, k === 'address' ? 300 : 120))
+        }
+        const r = ((await api('/places/resolve?' + q.toString())) || {}).data || {}
+        const states = ($opts().data || {}).state_cities || {}
+        if (r.state && states[r.state]) {
+          if (r.district && states[r.state].includes(r.district)) return { state: r.state, city: r.district }
+          place = Object.assign({}, place, { state: r.state })
+        }
+      } catch (e) { /* offline: the map's own names below */ }
+    }
     let found = placeIn(place, lat, lng, cities, maxKm)
     if (found.city || lat == null || lng == null) return found
     const wider = await widerNames(lat, lng)

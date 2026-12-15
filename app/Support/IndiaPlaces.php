@@ -20,6 +20,23 @@ class IndiaPlaces
         'gulbarga' => 'kalaburagi', 'shimoga' => 'shivamogga', 'tumkur' => 'tumakuru', 'mangalore' => 'mangaluru',
         'hubli' => 'hubballi', 'bijapur' => 'vijayapura', 'cuttack' => 'cuttack',
         'kanpur' => 'kanpur nagar', 'thane' => 'thane',
+        // Tamil Nadu: the spellings phones, people and India Post use
+        'trichy' => 'tiruchirappalli', 'tiruchchirappalli' => 'tiruchirappalli', 'thiruchirappalli' => 'tiruchirappalli',
+        'tuticorin' => 'thoothukudi', 'tanjore' => 'thanjavur', 'kovai' => 'coimbatore', 'kanniyakumari' => 'kanyakumari',
+        'the nilgiris' => 'nilgiris', 'sivagangai' => 'sivaganga', 'kancheepuram' => 'kanchipuram',
+        'thiruvallur' => 'tiruvallur', 'thiruvarur' => 'tiruvarur', 'thiruvannamalai' => 'tiruvannamalai',
+        'villupuram' => 'viluppuram', 'tirupur' => 'tiruppur', 'thirunelveli' => 'tirunelveli',
+        'tirupattur' => 'tirupathur', 'pudukottai' => 'pudukkottai', 'nagappattinam' => 'nagapattinam',
+        // India Post's district names for districts since renamed or spelt otherwise
+        'y s r' => 'kadapa', 'ysr' => 'kadapa', 'ysr kadapa' => 'kadapa', 'karimganj' => 'sribhumi',
+        's a s nagar' => 'mohali', 'sas nagar' => 'mohali', 'purbi champaran' => 'east champaran',
+        'pashchim champaran' => 'west champaran', 'jangoan' => 'jangaon', 'chhotaudepur' => 'chhota udaipur',
+        'kachchh' => 'kutch', 'dohad' => 'dahod', 'baleshwar' => 'balasore', 'osmanabad' => 'dharashiv',
+        'shahid bhagat singh nagar' => 'shaheed bhagat singh nagar', 'leh ladakh' => 'leh', 'sonepur' => 'subarnapur',
+        'ahmednagar' => 'ahilyanagar', 'hoshangabad' => 'narmadapuram', 'east nimar' => 'khandwa',
+        'medinipur west' => 'paschim medinipur', 'medinipur east' => 'purba medinipur', 'saiha' => 'siaha',
+        'ganganagar' => 'sri ganganagar', 'kheri' => 'lakhimpur kheri', 'paraganas south' => 'south parganas',
+        'paraganas north' => 'north parganas', 'dinajpur uttar' => 'uttar dinajpur', 'dinajpur dakshin' => 'dakshin dinajpur',
     ];
 
     /**
@@ -89,6 +106,9 @@ class IndiaPlaces
         if (strlen($pin) !== 6 || $pin[0] === '0') {
             return null;
         }
+        if (($known = self::districtOfPincode($pin)) !== null) {
+            return $known[0];
+        }
         $three = substr($pin, 0, 3);
         if (array_key_exists($three, self::PIN_STATES)) {
             return self::PIN_STATES[$three];
@@ -98,15 +118,99 @@ class IndiaPlaces
     }
 
     /**
+     * The listed [state, district] for what a map pick or GPS fix named —
+     * keys city, district, state, address, pincode, any of them blank. In
+     * order: the city or district itself on the list (a listed city such as
+     * Hosur stays itself) unless the pincode puts it in another state; the
+     * pincode's district (a village, a taluk town); a district named in the
+     * address or a near spelling. District is '' when nothing fits, state
+     * '' when even that is unknown.
+     *
+     * @param  array<string, string|null>  $place
+     * @return array{0: string, 1: string}
+     */
+    public static function resolve(array $place): array
+    {
+        $v = $place;
+        // The pincode's district, from India Post's directory: right for a
+        // village or a taluk town ("Pollachi", "Bagalur") that the geocoder
+        // names but the district list does not.
+        $byPin = self::districtOfPincode($v['pincode'] ?? null);
+        $state = self::state($v['state'] ?? null) ?? $byPin[0] ?? self::stateOfPincode($v['pincode'] ?? null);
+
+        // 1. The city or district named exactly (or by another name for it)
+        //    on the list — a listed city such as Hosur stays itself.
+        $hit = null;
+        foreach (['city', 'district'] as $field) {
+            if (filled($v[$field] ?? null) && ($hit = self::district($v[$field], $state, strict: true)) !== null) {
+                break;
+            }
+        }
+        // ...unless the pincode puts the place in another state.
+        if ($hit !== null && $byPin !== null && $hit[0] !== $byPin[0]) {
+            $hit = null;
+        }
+        // 2. The pincode's district.
+        $hit ??= ($byPin !== null && ($state === null || $byPin[0] === $state)) ? $byPin : null;
+        // 3. A district named inside the address, or a near spelling.
+        if ($hit === null) {
+            foreach (['city', 'district', 'address'] as $field) {
+                $text = $v[$field] ?? null;
+                if (blank($text)) {
+                    continue;
+                }
+                $hit = self::district($text, $state) ?? ($state === null ? self::district($text) : null);
+                if ($hit !== null) {
+                    break;
+                }
+            }
+        }
+
+        return [$hit[0] ?? ($state ?? ''), $hit[1] ?? ''];
+    }
+
+    /** @var array<string, array{0: string, 1: string}>|null pincode => [state, district] */
+    private static ?array $pins = null;
+
+    /**
+     * The listed [state, district] a pincode lies in, from India Post's
+     * directory (resources/data/india_pincodes.php) — what places a village
+     * or a taluk town that is not itself on the district list. Null for a
+     * pincode the directory does not have.
+     *
+     * @return array{0: string, 1: string}|null
+     */
+    public static function districtOfPincode(?string $pincode): ?array
+    {
+        $pin = preg_replace('/\D/', '', (string) $pincode);
+        if (strlen($pin) !== 6) {
+            return null;
+        }
+        if (self::$pins === null) {
+            self::$pins = [];
+            foreach (require resource_path('data/india_pincodes.php') as $state => $districts) {
+                foreach ($districts as $district => $list) {
+                    foreach (explode(',', $list) as $p) {
+                        self::$pins[$p] = [$state, $district];
+                    }
+                }
+            }
+        }
+
+        return self::$pins[$pin] ?? null;
+    }
+
+    /**
      * The district [$text] names, as [state, district] from the list —
      * in [$state] when given. Tries, in order: the exact name, the name
      * loosely ("Bangalore" → Bengaluru), a district named inside a longer
      * address, then a near spelling (one or two letters off). Null when
-     * nothing matches or two states' districts match equally.
+     * nothing matches or two states' districts match equally. [$strict]
+     * stops after the first two: the name itself, never a guess.
      *
      * @return array{0: string, 1: string}|null
      */
-    public static function district(?string $text, ?string $state = null): ?array
+    public static function district(?string $text, ?string $state = null, bool $strict = false): ?array
     {
         $text = trim((string) $text);
         if ($text === '') {
@@ -152,6 +256,9 @@ class IndiaPlaces
             if (count($hits) > 1) {
                 return null;
             }
+        }
+        if ($strict) {
+            return null;
         }
 
         // 3. a district named inside an address ("…, Jagtial, Telangana")

@@ -226,6 +226,33 @@ class DistrictPricingTest extends TestCase
         $this->assertSame(['state' => '', 'district' => ''], $r(['city' => 'Nowhere']));
     }
 
+    public function test_a_village_or_taluk_town_gets_its_district_from_the_pincode(): void
+    {
+        $r = fn (array $q) => $this->getJson("{$this->api}/places/resolve?".http_build_query($q))->assertOk()->json('data');
+        $tn = fn (string $d) => ['state' => 'Tamil Nadu', 'district' => $d];
+
+        // A taluk town the geocoder names as its own district.
+        $this->assertSame($tn('Coimbatore'), $r(['city' => 'Pollachi', 'district' => 'Pollachi', 'state' => 'Tamil Nadu', 'pincode' => '642001']));
+        // A village with no district from the geocoder at all.
+        $this->assertSame($tn('Madurai'), $r(['city' => 'Melur', 'state' => 'Tamil Nadu', 'pincode' => '625106']));
+        // Old and other names.
+        $this->assertSame($tn('Tiruchirappalli'), $r(['city' => 'Trichy', 'state' => 'Tamil Nadu']));
+        $this->assertSame($tn('Thoothukudi'), $r(['city' => 'Tuticorin', 'state' => 'Tamil Nadu']));
+        // A road named after another town does not decide it; the pincode does.
+        $this->assertSame($tn('Namakkal'), $r(['city' => 'Rasipuram', 'state' => 'Tamil Nadu', 'pincode' => '637408', 'address' => 'Salem Main Road, Rasipuram']));
+        // A newer district (split from Kanchipuram in 2019).
+        $this->assertSame($tn('Chengalpattu'), $r(['city' => 'Tambaram', 'state' => 'Tamil Nadu', 'pincode' => '600045']));
+        // A listed city stays itself.
+        $this->assertSame($tn('Ooty'), $r(['city' => 'Ooty', 'district' => 'The Nilgiris', 'state' => 'Tamil Nadu', 'pincode' => '643001']));
+        // The pincode alone is enough, state included.
+        $this->assertSame($tn('Coimbatore'), $r(['pincode' => '642001']));
+
+        // Saving the profile with an unlisted village city does the same.
+        $this->actingAsCandidate(['home_state' => null, 'home_city' => null, 'home_pincode' => null, 'address' => null]);
+        $this->patchJson("{$this->api}/candidate/profile", ['home_city' => 'Melur', 'home_pincode' => '625106'])->assertOk()
+            ->assertJsonPath('data.home_state', 'Tamil Nadu')->assertJsonPath('data.home_city', 'Madurai');
+    }
+
     public function test_admin_zone_rules_and_price_check(): void
     {
         $this->zones();
