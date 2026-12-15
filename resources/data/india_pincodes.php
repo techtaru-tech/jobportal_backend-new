@@ -3,7 +3,8 @@
 // Every Indian pincode, by the listed state and district it lies in
 // (config/india_locations.php names). Built from India Post's All India
 // Pincode Directory (data.gov.in); where a pincode spans districts, the one
-// with most of its post offices. Pincodes are comma-joined to keep it small.
+// with most of its post offices (india_pincodes_shared.php has the rest).
+// Pincodes are comma-joined to keep it small.
 
 return [
     'Andaman and Nicobar Islands' => [

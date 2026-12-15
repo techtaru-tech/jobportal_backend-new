@@ -150,8 +150,20 @@ class IndiaPlaces
         if ($hit !== null && $byPin !== null && $hit[0] !== $byPin[0]) {
             $hit = null;
         }
-        // 2. The pincode's district.
-        $hit ??= ($byPin !== null && ($state === null || $byPin[0] === $state)) ? $byPin : null;
+        // 2. The pincode's district. A pincode that spans districts
+        //    (505467: Siddipet and Karimnagar) is settled by the names the
+        //    pick gave — a village or mandal that is one of its post offices,
+        //    or one of its districts named in the address — and only then by
+        //    where most of its post offices are.
+        //    Too evenly split to say: left for the address below, or blank
+        //    for the person to pick, rather than guessed.
+        if ($hit === null && $byPin !== null && ($state === null || $byPin[0] === $state)) {
+            $hit = self::sharedPincodeDistrict((string) $v['pincode'], $v) ?? $byPin;
+            if ($hit[1] === '') {
+                $state ??= $hit[0];
+                $hit = null;
+            }
+        }
         // 3. A district named inside the address, or a near spelling.
         if ($hit === null) {
             foreach (['city', 'district', 'address'] as $field) {
@@ -168,6 +180,63 @@ class IndiaPlaces
 
         return [$hit[0] ?? ($state ?? ''), $hit[1] ?? ''];
     }
+
+    /**
+     * For a pincode that spans districts, the one the place's own names
+     * point to: a post office of that pincode named in its city, district
+     * or address (the longest such name wins), else one of its districts
+     * named there, else the one with at least two in three of its post
+     * offices. Null for a pincode in one district; [state, ''] when it is
+     * too evenly split to say.
+     *
+     * @param  array<string, string|null>  $place
+     * @return array{0: string, 1: string}|null
+     */
+    private static function sharedPincodeDistrict(string $pincode, array $place): ?array
+    {
+        self::$shared ??= require resource_path('data/india_pincodes_shared.php');
+        $pin = preg_replace('/\D/', '', $pincode);
+        $options = self::$shared[$pin] ?? null;
+        if ($options === null) {
+            return null;
+        }
+
+        $words = ' '.self::plain(implode(' ', array_filter([$place['city'] ?? '', $place['district'] ?? '', $place['address'] ?? '']))).' ';
+        $best = null;
+        foreach ($options as $sd => $offices) {
+            foreach (explode('|', $offices) as $office) {
+                if (mb_strlen($office) >= 4 && str_contains($words, ' '.$office.' ')
+                    && ($best === null || mb_strlen($office) > $best[1])) {
+                    $best = [$sd, mb_strlen($office)];
+                }
+            }
+        }
+        if ($best === null) {
+            foreach (array_keys($options) as $sd) {
+                [, $district] = explode('|', $sd, 2);
+                if (str_contains($words, ' '.self::plain($district).' ')) {
+                    $best = [$sd, 0];
+                    break;
+                }
+            }
+        }
+
+        if ($best !== null) {
+            return explode('|', $best[0], 2);
+        }
+
+        // Nothing named: the district with most of its post offices, only
+        // when that is at least two in three of them.
+        $counts = array_map(fn ($offices) => substr_count($offices, '|') + 1, $options);
+        arsort($counts);
+        $top = array_key_first($counts);
+        [$state] = explode('|', $top, 2);
+
+        return $counts[$top] * 3 >= array_sum($counts) * 2 ? explode('|', $top, 2) : [$state, ''];
+    }
+
+    /** @var array<string, array<string, string>>|null pincode => "State|District" => "office|office" */
+    private static ?array $shared = null;
 
     /** @var array<string, array{0: string, 1: string}>|null pincode => [state, district] */
     private static ?array $pins = null;

@@ -244,6 +244,12 @@ class DistrictPricingTest extends TestCase
         $this->assertSame($tn('Chengalpattu'), $r(['city' => 'Tambaram', 'state' => 'Tamil Nadu', 'pincode' => '600045']));
         // A listed city stays itself.
         $this->assertSame($tn('Ooty'), $r(['city' => 'Ooty', 'district' => 'The Nilgiris', 'state' => 'Tamil Nadu', 'pincode' => '643001']));
+        // A pincode split between districts (505467: Siddipet and Karimnagar):
+        // the mandal / post office or the district in the address decides.
+        $ts = fn (string $d) => ['state' => 'Telangana', 'district' => $d];
+        $this->assertSame($ts('Karimnagar'), $r(['city' => 'Ogulapur', 'district' => 'Chigurumamidi', 'state' => 'Telangana', 'pincode' => '505467']));
+        $this->assertSame($ts('Karimnagar'), $r(['city' => 'Ogulapoor', 'state' => 'Telangana', 'pincode' => '505467', 'address' => 'Ogulapoor, Chigurumamidi mandal, Karimnagar, Telangana']));
+        $this->assertSame($ts('Siddipet'), $r(['city' => 'Husnabad', 'state' => 'Telangana', 'pincode' => '505467']));
         // The pincode alone is enough, state included.
         $this->assertSame($tn('Coimbatore'), $r(['pincode' => '642001']));
 
