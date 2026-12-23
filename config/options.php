@@ -669,6 +669,14 @@ return [
         // anyone sign in to any account.
         'debug_code' => in_array(env('APP_ENV'), ['local', 'testing'], true) ? env('OTP_DEBUG_CODE') : null,
         'expose_code_in_response' => in_array(env('APP_ENV'), ['local', 'testing'], true) && (bool) env('OTP_EXPOSE_CODE', false),
+        // App Store / Play Store review login. This one number signs in with
+        // this fixed code, in production too: no SMS goes out and the send
+        // limit does not apply, so a reviewer is never stuck waiting for a
+        // text. It opens only this number's own accounts (job seeker and
+        // employer) — unlike debug_code, never anyone else's. Set
+        // OTP_REVIEW_PHONE= (empty) to switch it off.
+        'review_phone' => (string) env('OTP_REVIEW_PHONE', '9999999999'),
+        'review_code' => (string) env('OTP_REVIEW_CODE', '123456'),
     ],
 
     /*

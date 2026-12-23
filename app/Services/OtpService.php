@@ -25,9 +25,13 @@ class OtpService
      */
     public function send(string $phone, UserRole $role, ?string $ip = null): array
     {
-        $this->assertWithinRateLimit($phone);
+        $review = $this->isReviewPhone($phone);
 
-        $code = $this->generateCode();
+        if (! $review) {
+            $this->assertWithinRateLimit($phone);
+        }
+
+        $code = $review ? (string) config('options.otp.review_code') : $this->generateCode();
 
         $verification = OtpVerification::create([
             'verification_id' => 'vf_'.Str::lower(Str::random(6)),
@@ -41,6 +45,12 @@ class OtpService
             'expires_at' => now()->addMinutes(config('options.otp.ttl_minutes')),
             'ip_address' => $ip,
         ]);
+
+        if ($review) {
+            // The store reviewer's number: the code is fixed and known, and
+            // there is no phone at the other end to text.
+            return ['verification' => $verification, 'code' => $code];
+        }
 
         try {
             $this->sms->sendOtp($phone, $code);
@@ -112,6 +122,14 @@ class OtpService
         }
 
         return Hash::check($code, $verification->code_hash);
+    }
+
+    /** The App Store / Play Store review number (config options.otp.review_phone). */
+    private function isReviewPhone(string $phone): bool
+    {
+        $review = (string) config('options.otp.review_phone');
+
+        return $review !== '' && (string) config('options.otp.review_code') !== '' && hash_equals($review, $phone);
     }
 
     /** 3 sends per phone per 10 minutes → 429 with a friendly message (§2.1). */
